@@ -1,0 +1,1440 @@
+{
+ "_note": "The shape of beacon.meshcore-jkp.se's answers, with a made-up node, for the tests and the smoke run; keys are API paths. capturedAt is epoch ms; the smoke server moves every time by (now - capturedAt).",
+ "capturedAt": 1792000037049,
+ "paths": {
+  "/nodes?pubkeyPrefix=4f12f72b&limit=2": {
+   "items": [
+    {
+     "id": "9de99789-2a0b-4070-a384-5d15ceeb7407",
+     "publicKey": "4f12f72b07d770625a8437b7a074765341b85130194e57da056ded28d84f5153",
+     "nodeType": 2,
+     "nodeTypeName": "repeater",
+     "name": "SE-JKP-Ekbacken",
+     "isObserver": true,
+     "observerId": "74039e73-545a-4b76-b5f8-e6ed62ded38c"
+    }
+   ]
+  },
+  "/observers/74039e73-545a-4b76-b5f8-e6ed62ded38c": {
+   "id": "74039e73-545a-4b76-b5f8-e6ed62ded38c",
+   "displayName": "SE-JKP-Ekbacken-obs",
+   "publicKey": "4f12f72b07d770625a8437b7a074765341b85130194e57da056ded28d84f5153",
+   "hardwareModel": "Heltec V4.3 OLED",
+   "firmwareVersion": "v1.18.0.1-observer-a714b38",
+   "batteryLevel": 4.062,
+   "uptimeSeconds": 1397215,
+   "statusMetadata": {
+    "stats": {
+     "errors": 3,
+     "queue_len": 0,
+     "battery_mv": 4062,
+     "noise_floor": -108,
+     "recv_errors": 6955,
+     "rx_air_secs": 33978,
+     "tx_air_secs": 11711,
+     "uptime_secs": 1397215,
+     "heap_largest": 150000,
+     "packets_sent": 16528,
+     "internal_heap": 180000,
+     "mqtt_slots_up": 2,
+     "mqtt_slots_total": 2,
+     "packets_received": 42401,
+     "mqtt_connect_failures": 7
+    }
+   },
+   "lastStatusAt": 1791999915613
+  },
+  "/observers/74039e73-545a-4b76-b5f8-e6ed62ded38c/telemetry?range=24h&interval=1h": {
+   "range": "24h",
+   "interval": "1h",
+   "points": [
+    {
+     "t": 1791914400000,
+     "batteryMv": 4023,
+     "airtimeTxSecs": 11234,
+     "airtimeRxSecs": 31598,
+     "noiseFloorDb": -109,
+     "uptimeSeconds": 1314415,
+     "queueLength": 0,
+     "receiveErrors": 6194
+    },
+    {
+     "t": 1791918000000,
+     "batteryMv": 4000,
+     "airtimeTxSecs": 11241,
+     "airtimeRxSecs": 31732,
+     "noiseFloorDb": -103,
+     "uptimeSeconds": 1318015,
+     "queueLength": 0,
+     "receiveErrors": 6226
+    },
+    {
+     "t": 1791921600000,
+     "batteryMv": 3990,
+     "airtimeTxSecs": 11249,
+     "airtimeRxSecs": 31850,
+     "noiseFloorDb": -106,
+     "uptimeSeconds": 1321615,
+     "queueLength": 0,
+     "receiveErrors": 6242
+    },
+    {
+     "t": 1791925200000,
+     "batteryMv": 3940,
+     "airtimeTxSecs": 11258,
+     "airtimeRxSecs": 31987,
+     "noiseFloorDb": -99,
+     "uptimeSeconds": 1325215,
+     "queueLength": 0,
+     "receiveErrors": 6300
+    },
+    {
+     "t": 1791928800000,
+     "batteryMv": 3930,
+     "airtimeTxSecs": 11279,
+     "airtimeRxSecs": 32124,
+     "noiseFloorDb": -108,
+     "uptimeSeconds": 1328815,
+     "queueLength": 0,
+     "receiveErrors": 6346
+    },
+    {
+     "t": 1791932400000,
+     "batteryMv": 3903,
+     "airtimeTxSecs": 11285,
+     "airtimeRxSecs": 32246,
+     "noiseFloorDb": -103,
+     "uptimeSeconds": 1332415,
+     "queueLength": 0,
+     "receiveErrors": 6395
+    },
+    {
+     "t": 1791936000000,
+     "batteryMv": 3883,
+     "airtimeTxSecs": 11293,
+     "airtimeRxSecs": 32282,
+     "noiseFloorDb": -99,
+     "uptimeSeconds": 1336015,
+     "queueLength": 0,
+     "receiveErrors": 6419
+    },
+    {
+     "t": 1791939600000,
+     "batteryMv": 3864,
+     "airtimeTxSecs": 11312,
+     "airtimeRxSecs": 32439,
+     "noiseFloorDb": -110,
+     "uptimeSeconds": 1339615,
+     "queueLength": 0,
+     "receiveErrors": 6472
+    },
+    {
+     "t": 1791943200000,
+     "batteryMv": 3877,
+     "airtimeTxSecs": 11331,
+     "airtimeRxSecs": 32542,
+     "noiseFloorDb": -98,
+     "uptimeSeconds": 1343215,
+     "queueLength": 0,
+     "receiveErrors": 6528
+    },
+    {
+     "t": 1791946800000,
+     "batteryMv": 3868,
+     "airtimeTxSecs": 11361,
+     "airtimeRxSecs": 32653,
+     "noiseFloorDb": -98,
+     "uptimeSeconds": 1346815,
+     "queueLength": 0,
+     "receiveErrors": 6543
+    },
+    {
+     "t": 1791950400000,
+     "batteryMv": 3885,
+     "airtimeTxSecs": 11390,
+     "airtimeRxSecs": 32724,
+     "noiseFloorDb": -110,
+     "uptimeSeconds": 1350415,
+     "queueLength": 0,
+     "receiveErrors": 6568
+    },
+    {
+     "t": 1791954000000,
+     "batteryMv": 3902,
+     "airtimeTxSecs": 11427,
+     "airtimeRxSecs": 32794,
+     "noiseFloorDb": -98,
+     "uptimeSeconds": 1354015,
+     "queueLength": 0,
+     "receiveErrors": 6608
+    },
+    {
+     "t": 1791957600000,
+     "batteryMv": 3918,
+     "airtimeTxSecs": 11451,
+     "airtimeRxSecs": 32907,
+     "noiseFloorDb": -101,
+     "uptimeSeconds": 1357615,
+     "queueLength": 0,
+     "receiveErrors": 6626
+    },
+    {
+     "t": 1791961200000,
+     "batteryMv": 3950,
+     "airtimeTxSecs": 11471,
+     "airtimeRxSecs": 33020,
+     "noiseFloorDb": -104,
+     "uptimeSeconds": 1361215,
+     "queueLength": 0,
+     "receiveErrors": 6679
+    },
+    {
+     "t": 1791964800000,
+     "batteryMv": 3992,
+     "airtimeTxSecs": 11486,
+     "airtimeRxSecs": 33087,
+     "noiseFloorDb": -109,
+     "uptimeSeconds": 1364815,
+     "queueLength": 0,
+     "receiveErrors": 6726
+    },
+    {
+     "t": 1791968400000,
+     "batteryMv": 4015,
+     "airtimeTxSecs": 11506,
+     "airtimeRxSecs": 33132,
+     "noiseFloorDb": -111,
+     "uptimeSeconds": 1368415,
+     "queueLength": 0,
+     "receiveErrors": 6756
+    },
+    {
+     "t": 1791972000000,
+     "batteryMv": 4031,
+     "airtimeTxSecs": 11527,
+     "airtimeRxSecs": 33247,
+     "noiseFloorDb": -102,
+     "uptimeSeconds": 1372015,
+     "queueLength": 0,
+     "receiveErrors": 6773
+    },
+    {
+     "t": 1791975600000,
+     "batteryMv": 4048,
+     "airtimeTxSecs": 11566,
+     "airtimeRxSecs": 33281,
+     "noiseFloorDb": -109,
+     "uptimeSeconds": 1375615,
+     "queueLength": 0,
+     "receiveErrors": 6810
+    },
+    {
+     "t": 1791979200000,
+     "batteryMv": 4071,
+     "airtimeTxSecs": 11600,
+     "airtimeRxSecs": 33416,
+     "noiseFloorDb": -104,
+     "uptimeSeconds": 1379215,
+     "queueLength": 0,
+     "receiveErrors": 6832
+    },
+    {
+     "t": 1791982800000,
+     "batteryMv": 4075,
+     "airtimeTxSecs": 11626,
+     "airtimeRxSecs": 33517,
+     "noiseFloorDb": -109,
+     "uptimeSeconds": 1382815,
+     "queueLength": 0,
+     "receiveErrors": 6884
+    },
+    {
+     "t": 1791986400000,
+     "batteryMv": 4098,
+     "airtimeTxSecs": 11660,
+     "airtimeRxSecs": 33652,
+     "noiseFloorDb": -110,
+     "uptimeSeconds": 1386415,
+     "queueLength": 0,
+     "receiveErrors": 6907
+    },
+    {
+     "t": 1791990000000,
+     "batteryMv": 4074,
+     "airtimeTxSecs": 11684,
+     "airtimeRxSecs": 33729,
+     "noiseFloorDb": -109,
+     "uptimeSeconds": 1390015,
+     "queueLength": 0,
+     "receiveErrors": 6928
+    },
+    {
+     "t": 1791993600000,
+     "batteryMv": 4063,
+     "airtimeTxSecs": 11694,
+     "airtimeRxSecs": 33884,
+     "noiseFloorDb": -100,
+     "uptimeSeconds": 1393615,
+     "queueLength": 0,
+     "receiveErrors": 6955
+    },
+    {
+     "t": 1791997200000,
+     "batteryMv": 4062,
+     "airtimeTxSecs": 11711,
+     "airtimeRxSecs": 33978,
+     "noiseFloorDb": -108,
+     "uptimeSeconds": 1397215,
+     "queueLength": 0,
+     "receiveErrors": 6955
+    }
+   ]
+  },
+  "/observers/74039e73-545a-4b76-b5f8-e6ed62ded38c/telemetry?range=168h&interval=1h": {
+   "range": "168h",
+   "interval": "1h",
+   "points": [
+    {
+     "t": 1791396000000,
+     "batteryMv": 4028,
+     "airtimeTxSecs": 8130,
+     "airtimeRxSecs": 17546,
+     "noiseFloorDb": -100,
+     "uptimeSeconds": 796015,
+     "queueLength": 0,
+     "receiveErrors": 2111
+    },
+    {
+     "t": 1791403200000,
+     "batteryMv": 3971,
+     "airtimeTxSecs": 8184,
+     "airtimeRxSecs": 17806,
+     "noiseFloorDb": -110,
+     "uptimeSeconds": 803215,
+     "queueLength": 0,
+     "receiveErrors": 2162
+    },
+    {
+     "t": 1791406800000,
+     "batteryMv": 3939,
+     "airtimeTxSecs": 8194,
+     "airtimeRxSecs": 17952,
+     "noiseFloorDb": -107,
+     "uptimeSeconds": 806815,
+     "queueLength": 0,
+     "receiveErrors": 2163
+    },
+    {
+     "t": 1791417600000,
+     "batteryMv": 3875,
+     "airtimeTxSecs": 8243,
+     "airtimeRxSecs": 18264,
+     "noiseFloorDb": -110,
+     "uptimeSeconds": 817615,
+     "queueLength": 0,
+     "receiveErrors": 2291
+    },
+    {
+     "t": 1791424800000,
+     "batteryMv": 3882,
+     "airtimeTxSecs": 8311,
+     "airtimeRxSecs": 18478,
+     "noiseFloorDb": -102,
+     "uptimeSeconds": 824815,
+     "queueLength": 0,
+     "receiveErrors": 2347
+    },
+    {
+     "t": 1791428400000,
+     "batteryMv": 3875,
+     "airtimeTxSecs": 8320,
+     "airtimeRxSecs": 18562,
+     "noiseFloorDb": -105,
+     "uptimeSeconds": 828415,
+     "queueLength": 0,
+     "receiveErrors": 2354
+    },
+    {
+     "t": 1791442800000,
+     "batteryMv": 3958,
+     "airtimeTxSecs": 8407,
+     "airtimeRxSecs": 19037,
+     "noiseFloorDb": -107,
+     "uptimeSeconds": 842815,
+     "queueLength": 0,
+     "receiveErrors": 2461
+    },
+    {
+     "t": 1791446400000,
+     "batteryMv": 3979,
+     "airtimeTxSecs": 8439,
+     "airtimeRxSecs": 19070,
+     "noiseFloorDb": -99,
+     "uptimeSeconds": 846415,
+     "queueLength": 0,
+     "receiveErrors": 2480
+    },
+    {
+     "t": 1791450000000,
+     "batteryMv": 4014,
+     "airtimeTxSecs": 8477,
+     "airtimeRxSecs": 19182,
+     "noiseFloorDb": -110,
+     "uptimeSeconds": 850015,
+     "queueLength": 0,
+     "receiveErrors": 2493
+    },
+    {
+     "t": 1791453600000,
+     "batteryMv": 4039,
+     "airtimeTxSecs": 8501,
+     "airtimeRxSecs": 19305,
+     "noiseFloorDb": -100,
+     "uptimeSeconds": 853615,
+     "queueLength": 0,
+     "receiveErrors": 2527
+    },
+    {
+     "t": 1791457200000,
+     "batteryMv": 4059,
+     "airtimeTxSecs": 8528,
+     "airtimeRxSecs": 19392,
+     "noiseFloorDb": -107,
+     "uptimeSeconds": 857215,
+     "queueLength": 0,
+     "receiveErrors": 2552
+    },
+    {
+     "t": 1791460800000,
+     "batteryMv": 4085,
+     "airtimeTxSecs": 8533,
+     "airtimeRxSecs": 19541,
+     "noiseFloorDb": -102,
+     "uptimeSeconds": 860815,
+     "queueLength": 0,
+     "receiveErrors": 2556
+    },
+    {
+     "t": 1791468000000,
+     "batteryMv": 4086,
+     "airtimeTxSecs": 8565,
+     "airtimeRxSecs": 19735,
+     "noiseFloorDb": -99,
+     "uptimeSeconds": 868015,
+     "queueLength": 0,
+     "receiveErrors": 2587
+    },
+    {
+     "t": 1791471600000,
+     "batteryMv": 4098,
+     "airtimeTxSecs": 8585,
+     "airtimeRxSecs": 19885,
+     "noiseFloorDb": -100,
+     "uptimeSeconds": 871615,
+     "queueLength": 0,
+     "receiveErrors": 2594
+    },
+    {
+     "t": 1791475200000,
+     "batteryMv": 4079,
+     "airtimeTxSecs": 8598,
+     "airtimeRxSecs": 20011,
+     "noiseFloorDb": -109,
+     "uptimeSeconds": 875215,
+     "queueLength": 0,
+     "receiveErrors": 2651
+    },
+    {
+     "t": 1791482400000,
+     "batteryMv": 4041,
+     "airtimeTxSecs": 8634,
+     "airtimeRxSecs": 20243,
+     "noiseFloorDb": -102,
+     "uptimeSeconds": 882415,
+     "queueLength": 0,
+     "receiveErrors": 2752
+    },
+    {
+     "t": 1791489600000,
+     "batteryMv": 3973,
+     "airtimeTxSecs": 8694,
+     "airtimeRxSecs": 20496,
+     "noiseFloorDb": -108,
+     "uptimeSeconds": 889615,
+     "queueLength": 0,
+     "receiveErrors": 2842
+    },
+    {
+     "t": 1791493200000,
+     "batteryMv": 3940,
+     "airtimeTxSecs": 8728,
+     "airtimeRxSecs": 20539,
+     "noiseFloorDb": -108,
+     "uptimeSeconds": 893215,
+     "queueLength": 0,
+     "receiveErrors": 2880
+    },
+    {
+     "t": 1791496800000,
+     "batteryMv": 3926,
+     "airtimeTxSecs": 8754,
+     "airtimeRxSecs": 20571,
+     "noiseFloorDb": -108,
+     "uptimeSeconds": 896815,
+     "queueLength": 0,
+     "receiveErrors": 2894
+    },
+    {
+     "t": 1791500400000,
+     "batteryMv": 3914,
+     "airtimeTxSecs": 8792,
+     "airtimeRxSecs": 20624,
+     "noiseFloorDb": -102,
+     "uptimeSeconds": 900415,
+     "queueLength": 0,
+     "receiveErrors": 2900
+    },
+    {
+     "t": 1791504000000,
+     "batteryMv": 3895,
+     "airtimeTxSecs": 8805,
+     "airtimeRxSecs": 20669,
+     "noiseFloorDb": -98,
+     "uptimeSeconds": 904015,
+     "queueLength": 0,
+     "receiveErrors": 2925
+    },
+    {
+     "t": 1791511200000,
+     "batteryMv": 3874,
+     "airtimeTxSecs": 8818,
+     "airtimeRxSecs": 20849,
+     "noiseFloorDb": -104,
+     "uptimeSeconds": 911215,
+     "queueLength": 0,
+     "receiveErrors": 2963
+    },
+    {
+     "t": 1791514800000,
+     "batteryMv": 3872,
+     "airtimeTxSecs": 8843,
+     "airtimeRxSecs": 20916,
+     "noiseFloorDb": -108,
+     "uptimeSeconds": 914815,
+     "queueLength": 0,
+     "receiveErrors": 3017
+    },
+    {
+     "t": 1791522000000,
+     "batteryMv": 3890,
+     "airtimeTxSecs": 8889,
+     "airtimeRxSecs": 21179,
+     "noiseFloorDb": -108,
+     "uptimeSeconds": 922015,
+     "queueLength": 0,
+     "receiveErrors": 3076
+    },
+    {
+     "t": 1791532800000,
+     "batteryMv": 3970,
+     "airtimeTxSecs": 8954,
+     "airtimeRxSecs": 21513,
+     "noiseFloorDb": -110,
+     "uptimeSeconds": 932815,
+     "queueLength": 0,
+     "receiveErrors": 3109
+    },
+    {
+     "t": 1791543600000,
+     "batteryMv": 4053,
+     "airtimeTxSecs": 9026,
+     "airtimeRxSecs": 21824,
+     "noiseFloorDb": -109,
+     "uptimeSeconds": 943615,
+     "queueLength": 0,
+     "receiveErrors": 3256
+    },
+    {
+     "t": 1791547200000,
+     "batteryMv": 4085,
+     "airtimeTxSecs": 9062,
+     "airtimeRxSecs": 21864,
+     "noiseFloorDb": -106,
+     "uptimeSeconds": 947215,
+     "queueLength": 0,
+     "receiveErrors": 3291
+    },
+    {
+     "t": 1791554400000,
+     "batteryMv": 4080,
+     "airtimeTxSecs": 9129,
+     "airtimeRxSecs": 22014,
+     "noiseFloorDb": -110,
+     "uptimeSeconds": 954415,
+     "queueLength": 0,
+     "receiveErrors": 3368
+    },
+    {
+     "t": 1791558000000,
+     "batteryMv": 4083,
+     "airtimeTxSecs": 9162,
+     "airtimeRxSecs": 22166,
+     "noiseFloorDb": -106,
+     "uptimeSeconds": 958015,
+     "queueLength": 0,
+     "receiveErrors": 3386
+    },
+    {
+     "t": 1791561600000,
+     "batteryMv": 4065,
+     "airtimeTxSecs": 9174,
+     "airtimeRxSecs": 22306,
+     "noiseFloorDb": -98,
+     "uptimeSeconds": 961615,
+     "queueLength": 0,
+     "receiveErrors": 3393
+    },
+    {
+     "t": 1791565200000,
+     "batteryMv": 4063,
+     "airtimeTxSecs": 9207,
+     "airtimeRxSecs": 22448,
+     "noiseFloorDb": -104,
+     "uptimeSeconds": 965215,
+     "queueLength": 0,
+     "receiveErrors": 3445
+    },
+    {
+     "t": 1791572400000,
+     "batteryMv": 3998,
+     "airtimeTxSecs": 9225,
+     "airtimeRxSecs": 22670,
+     "noiseFloorDb": -109,
+     "uptimeSeconds": 972415,
+     "queueLength": 0,
+     "receiveErrors": 3460
+    },
+    {
+     "t": 1791576000000,
+     "batteryMv": 3986,
+     "airtimeTxSecs": 9250,
+     "airtimeRxSecs": 22779,
+     "noiseFloorDb": -104,
+     "uptimeSeconds": 976015,
+     "queueLength": 0,
+     "receiveErrors": 3482
+    },
+    {
+     "t": 1791583200000,
+     "batteryMv": 3936,
+     "airtimeTxSecs": 9293,
+     "airtimeRxSecs": 22955,
+     "noiseFloorDb": -100,
+     "uptimeSeconds": 983215,
+     "queueLength": 0,
+     "receiveErrors": 3548
+    },
+    {
+     "t": 1791586800000,
+     "batteryMv": 3899,
+     "airtimeTxSecs": 9304,
+     "airtimeRxSecs": 23068,
+     "noiseFloorDb": -106,
+     "uptimeSeconds": 986815,
+     "queueLength": 0,
+     "receiveErrors": 3550
+    },
+    {
+     "t": 1791590400000,
+     "batteryMv": 3896,
+     "airtimeTxSecs": 9318,
+     "airtimeRxSecs": 23208,
+     "noiseFloorDb": -109,
+     "uptimeSeconds": 990415,
+     "queueLength": 0,
+     "receiveErrors": 3586
+    },
+    {
+     "t": 1791594000000,
+     "batteryMv": 3861,
+     "airtimeTxSecs": 9355,
+     "airtimeRxSecs": 23304,
+     "noiseFloorDb": -102,
+     "uptimeSeconds": 994015,
+     "queueLength": 0,
+     "receiveErrors": 3593
+    },
+    {
+     "t": 1791601200000,
+     "batteryMv": 3863,
+     "airtimeTxSecs": 9376,
+     "airtimeRxSecs": 23528,
+     "noiseFloorDb": -104,
+     "uptimeSeconds": 1001215,
+     "queueLength": 0,
+     "receiveErrors": 3685
+    },
+    {
+     "t": 1791604800000,
+     "batteryMv": 3888,
+     "airtimeTxSecs": 9409,
+     "airtimeRxSecs": 23639,
+     "noiseFloorDb": -100,
+     "uptimeSeconds": 1004815,
+     "queueLength": 0,
+     "receiveErrors": 3688
+    },
+    {
+     "t": 1791608400000,
+     "batteryMv": 3898,
+     "airtimeTxSecs": 9414,
+     "airtimeRxSecs": 23740,
+     "noiseFloorDb": -98,
+     "uptimeSeconds": 1008415,
+     "queueLength": 0,
+     "receiveErrors": 3727
+    },
+    {
+     "t": 1791612000000,
+     "batteryMv": 3934,
+     "airtimeTxSecs": 9436,
+     "airtimeRxSecs": 23858,
+     "noiseFloorDb": -100,
+     "uptimeSeconds": 1012015,
+     "queueLength": 0,
+     "receiveErrors": 3767
+    },
+    {
+     "t": 1791615600000,
+     "batteryMv": 3943,
+     "airtimeTxSecs": 9450,
+     "airtimeRxSecs": 23920,
+     "noiseFloorDb": -101,
+     "uptimeSeconds": 1015615,
+     "queueLength": 0,
+     "receiveErrors": 3814
+    },
+    {
+     "t": 1791619200000,
+     "batteryMv": 3977,
+     "airtimeTxSecs": 9460,
+     "airtimeRxSecs": 23987,
+     "noiseFloorDb": -105,
+     "uptimeSeconds": 1019215,
+     "queueLength": 0,
+     "receiveErrors": 3863
+    },
+    {
+     "t": 1791622800000,
+     "batteryMv": 4020,
+     "airtimeTxSecs": 9469,
+     "airtimeRxSecs": 24039,
+     "noiseFloorDb": -111,
+     "uptimeSeconds": 1022815,
+     "queueLength": 0,
+     "receiveErrors": 3921
+    },
+    {
+     "t": 1791626400000,
+     "batteryMv": 4032,
+     "airtimeTxSecs": 9496,
+     "airtimeRxSecs": 24088,
+     "noiseFloorDb": -110,
+     "uptimeSeconds": 1026415,
+     "queueLength": 0,
+     "receiveErrors": 3956
+    },
+    {
+     "t": 1791630000000,
+     "batteryMv": 4059,
+     "airtimeTxSecs": 9524,
+     "airtimeRxSecs": 24118,
+     "noiseFloorDb": -99,
+     "uptimeSeconds": 1030015,
+     "queueLength": 0,
+     "receiveErrors": 3986
+    },
+    {
+     "t": 1791633600000,
+     "batteryMv": 4084,
+     "airtimeTxSecs": 9537,
+     "airtimeRxSecs": 24268,
+     "noiseFloorDb": -103,
+     "uptimeSeconds": 1033615,
+     "queueLength": 0,
+     "receiveErrors": 3999
+    },
+    {
+     "t": 1791644400000,
+     "batteryMv": 4084,
+     "airtimeTxSecs": 9591,
+     "airtimeRxSecs": 24598,
+     "noiseFloorDb": -108,
+     "uptimeSeconds": 1044415,
+     "queueLength": 0,
+     "receiveErrors": 4077
+    },
+    {
+     "t": 1791648000000,
+     "batteryMv": 4085,
+     "airtimeTxSecs": 9607,
+     "airtimeRxSecs": 24732,
+     "noiseFloorDb": -101,
+     "uptimeSeconds": 1048015,
+     "queueLength": 0,
+     "receiveErrors": 4136
+    },
+    {
+     "t": 1791651600000,
+     "batteryMv": 4056,
+     "airtimeTxSecs": 9621,
+     "airtimeRxSecs": 24822,
+     "noiseFloorDb": -106,
+     "uptimeSeconds": 1051615,
+     "queueLength": 0,
+     "receiveErrors": 4147
+    },
+    {
+     "t": 1791655200000,
+     "batteryMv": 4045,
+     "airtimeTxSecs": 9649,
+     "airtimeRxSecs": 24973,
+     "noiseFloorDb": -107,
+     "uptimeSeconds": 1055215,
+     "queueLength": 0,
+     "receiveErrors": 4147
+    },
+    {
+     "t": 1791658800000,
+     "batteryMv": 4002,
+     "airtimeTxSecs": 9656,
+     "airtimeRxSecs": 25046,
+     "noiseFloorDb": -101,
+     "uptimeSeconds": 1058815,
+     "queueLength": 0,
+     "receiveErrors": 4155
+    },
+    {
+     "t": 1791666000000,
+     "batteryMv": 3943,
+     "airtimeTxSecs": 9701,
+     "airtimeRxSecs": 25157,
+     "noiseFloorDb": -98,
+     "uptimeSeconds": 1066015,
+     "queueLength": 0,
+     "receiveErrors": 4183
+    },
+    {
+     "t": 1791669600000,
+     "batteryMv": 3928,
+     "airtimeTxSecs": 9736,
+     "airtimeRxSecs": 25285,
+     "noiseFloorDb": -108,
+     "uptimeSeconds": 1069615,
+     "queueLength": 0,
+     "receiveErrors": 4186
+    },
+    {
+     "t": 1791673200000,
+     "batteryMv": 3900,
+     "airtimeTxSecs": 9751,
+     "airtimeRxSecs": 25329,
+     "noiseFloorDb": -102,
+     "uptimeSeconds": 1073215,
+     "queueLength": 0,
+     "receiveErrors": 4204
+    },
+    {
+     "t": 1791676800000,
+     "batteryMv": 3886,
+     "airtimeTxSecs": 9756,
+     "airtimeRxSecs": 25397,
+     "noiseFloorDb": -105,
+     "uptimeSeconds": 1076815,
+     "queueLength": 0,
+     "receiveErrors": 4205
+    },
+    {
+     "t": 1791687600000,
+     "batteryMv": 3883,
+     "airtimeTxSecs": 9847,
+     "airtimeRxSecs": 25710,
+     "noiseFloorDb": -98,
+     "uptimeSeconds": 1087615,
+     "queueLength": 0,
+     "receiveErrors": 4287
+    },
+    {
+     "t": 1791691200000,
+     "batteryMv": 3878,
+     "airtimeTxSecs": 9870,
+     "airtimeRxSecs": 25740,
+     "noiseFloorDb": -108,
+     "uptimeSeconds": 1091215,
+     "queueLength": 0,
+     "receiveErrors": 4321
+    },
+    {
+     "t": 1791698400000,
+     "batteryMv": 3924,
+     "airtimeTxSecs": 9900,
+     "airtimeRxSecs": 25992,
+     "noiseFloorDb": -98,
+     "uptimeSeconds": 1098415,
+     "queueLength": 0,
+     "receiveErrors": 4392
+    },
+    {
+     "t": 1791702000000,
+     "batteryMv": 3947,
+     "airtimeTxSecs": 9912,
+     "airtimeRxSecs": 26038,
+     "noiseFloorDb": -99,
+     "uptimeSeconds": 1102015,
+     "queueLength": 0,
+     "receiveErrors": 4448
+    },
+    {
+     "t": 1791705600000,
+     "batteryMv": 3971,
+     "airtimeTxSecs": 9948,
+     "airtimeRxSecs": 26086,
+     "noiseFloorDb": -101,
+     "uptimeSeconds": 1105615,
+     "queueLength": 0,
+     "receiveErrors": 4500
+    },
+    {
+     "t": 1791709200000,
+     "batteryMv": 4014,
+     "airtimeTxSecs": 9963,
+     "airtimeRxSecs": 26117,
+     "noiseFloorDb": -106,
+     "uptimeSeconds": 1109215,
+     "queueLength": 0,
+     "receiveErrors": 4507
+    },
+    {
+     "t": 1791712800000,
+     "batteryMv": 4024,
+     "airtimeTxSecs": 9990,
+     "airtimeRxSecs": 26273,
+     "noiseFloorDb": -109,
+     "uptimeSeconds": 1112815,
+     "queueLength": 0,
+     "receiveErrors": 4554
+    },
+    {
+     "t": 1791716400000,
+     "batteryMv": 4062,
+     "airtimeTxSecs": 9999,
+     "airtimeRxSecs": 26390,
+     "noiseFloorDb": -108,
+     "uptimeSeconds": 1116415,
+     "queueLength": 0,
+     "receiveErrors": 4589
+    },
+    {
+     "t": 1791720000000,
+     "batteryMv": 4063,
+     "airtimeTxSecs": 10030,
+     "airtimeRxSecs": 26449,
+     "noiseFloorDb": -100,
+     "uptimeSeconds": 1120015,
+     "queueLength": 0,
+     "receiveErrors": 4592
+    },
+    {
+     "t": 1791727200000,
+     "batteryMv": 4099,
+     "airtimeTxSecs": 10068,
+     "airtimeRxSecs": 26714,
+     "noiseFloorDb": -109,
+     "uptimeSeconds": 1127215,
+     "queueLength": 0,
+     "receiveErrors": 4624
+    },
+    {
+     "t": 1791730800000,
+     "batteryMv": 4097,
+     "airtimeTxSecs": 10095,
+     "airtimeRxSecs": 26867,
+     "noiseFloorDb": -102,
+     "uptimeSeconds": 1130815,
+     "queueLength": 0,
+     "receiveErrors": 4630
+    },
+    {
+     "t": 1791734400000,
+     "batteryMv": 4083,
+     "airtimeTxSecs": 10111,
+     "airtimeRxSecs": 26911,
+     "noiseFloorDb": -111,
+     "uptimeSeconds": 1134415,
+     "queueLength": 0,
+     "receiveErrors": 4662
+    },
+    {
+     "t": 1791745200000,
+     "batteryMv": 4010,
+     "airtimeTxSecs": 10150,
+     "airtimeRxSecs": 27213,
+     "noiseFloorDb": -100,
+     "uptimeSeconds": 1145215,
+     "queueLength": 0,
+     "receiveErrors": 4753
+    },
+    {
+     "t": 1791748800000,
+     "batteryMv": 3971,
+     "airtimeTxSecs": 10160,
+     "airtimeRxSecs": 27306,
+     "noiseFloorDb": -98,
+     "uptimeSeconds": 1148815,
+     "queueLength": 0,
+     "receiveErrors": 4805
+    },
+    {
+     "t": 1791752400000,
+     "batteryMv": 3962,
+     "airtimeTxSecs": 10168,
+     "airtimeRxSecs": 27407,
+     "noiseFloorDb": -100,
+     "uptimeSeconds": 1152415,
+     "queueLength": 0,
+     "receiveErrors": 4826
+    },
+    {
+     "t": 1791756000000,
+     "batteryMv": 3925,
+     "airtimeTxSecs": 10188,
+     "airtimeRxSecs": 27559,
+     "noiseFloorDb": -99,
+     "uptimeSeconds": 1156015,
+     "queueLength": 0,
+     "receiveErrors": 4854
+    },
+    {
+     "t": 1791759600000,
+     "batteryMv": 3895,
+     "airtimeTxSecs": 10199,
+     "airtimeRxSecs": 27593,
+     "noiseFloorDb": -103,
+     "uptimeSeconds": 1159615,
+     "queueLength": 0,
+     "receiveErrors": 4865
+    },
+    {
+     "t": 1791770400000,
+     "batteryMv": 3880,
+     "airtimeTxSecs": 10286,
+     "airtimeRxSecs": 27853,
+     "noiseFloorDb": -109,
+     "uptimeSeconds": 1170415,
+     "queueLength": 0,
+     "receiveErrors": 4950
+    },
+    {
+     "t": 1791777600000,
+     "batteryMv": 3880,
+     "airtimeTxSecs": 10326,
+     "airtimeRxSecs": 28151,
+     "noiseFloorDb": -105,
+     "uptimeSeconds": 1177615,
+     "queueLength": 0,
+     "receiveErrors": 5018
+    },
+    {
+     "t": 1791784800000,
+     "batteryMv": 3933,
+     "airtimeTxSecs": 10382,
+     "airtimeRxSecs": 28341,
+     "noiseFloorDb": -98,
+     "uptimeSeconds": 1184815,
+     "queueLength": 0,
+     "receiveErrors": 5056
+    },
+    {
+     "t": 1791788400000,
+     "batteryMv": 3955,
+     "airtimeTxSecs": 10419,
+     "airtimeRxSecs": 28435,
+     "noiseFloorDb": -109,
+     "uptimeSeconds": 1188415,
+     "queueLength": 0,
+     "receiveErrors": 5093
+    },
+    {
+     "t": 1791792000000,
+     "batteryMv": 3981,
+     "airtimeTxSecs": 10445,
+     "airtimeRxSecs": 28468,
+     "noiseFloorDb": -110,
+     "uptimeSeconds": 1192015,
+     "queueLength": 0,
+     "receiveErrors": 5113
+    },
+    {
+     "t": 1791813600000,
+     "batteryMv": 4099,
+     "airtimeTxSecs": 10567,
+     "airtimeRxSecs": 28982,
+     "noiseFloorDb": -108,
+     "uptimeSeconds": 1213615,
+     "queueLength": 0,
+     "receiveErrors": 5282
+    },
+    {
+     "t": 1791817200000,
+     "batteryMv": 4091,
+     "airtimeTxSecs": 10594,
+     "airtimeRxSecs": 29106,
+     "noiseFloorDb": -102,
+     "uptimeSeconds": 1217215,
+     "queueLength": 0,
+     "receiveErrors": 5304
+    },
+    {
+     "t": 1791824400000,
+     "batteryMv": 4055,
+     "airtimeTxSecs": 10651,
+     "airtimeRxSecs": 29232,
+     "noiseFloorDb": -105,
+     "uptimeSeconds": 1224415,
+     "queueLength": 0,
+     "receiveErrors": 5402
+    },
+    {
+     "t": 1791828000000,
+     "batteryMv": 4037,
+     "airtimeTxSecs": 10657,
+     "airtimeRxSecs": 29309,
+     "noiseFloorDb": -105,
+     "uptimeSeconds": 1228015,
+     "queueLength": 0,
+     "receiveErrors": 5421
+    },
+    {
+     "t": 1791831600000,
+     "batteryMv": 4016,
+     "airtimeTxSecs": 10684,
+     "airtimeRxSecs": 29431,
+     "noiseFloorDb": -98,
+     "uptimeSeconds": 1231615,
+     "queueLength": 0,
+     "receiveErrors": 5468
+    },
+    {
+     "t": 1791838800000,
+     "batteryMv": 3959,
+     "airtimeTxSecs": 10736,
+     "airtimeRxSecs": 29518,
+     "noiseFloorDb": -111,
+     "uptimeSeconds": 1238815,
+     "queueLength": 0,
+     "receiveErrors": 5542
+    },
+    {
+     "t": 1791842400000,
+     "batteryMv": 3935,
+     "airtimeTxSecs": 10771,
+     "airtimeRxSecs": 29560,
+     "noiseFloorDb": -111,
+     "uptimeSeconds": 1242415,
+     "queueLength": 0,
+     "receiveErrors": 5556
+    },
+    {
+     "t": 1791846000000,
+     "batteryMv": 3906,
+     "airtimeTxSecs": 10810,
+     "airtimeRxSecs": 29704,
+     "noiseFloorDb": -111,
+     "uptimeSeconds": 1246015,
+     "queueLength": 0,
+     "receiveErrors": 5588
+    },
+    {
+     "t": 1791849600000,
+     "batteryMv": 3872,
+     "airtimeTxSecs": 10842,
+     "airtimeRxSecs": 29837,
+     "noiseFloorDb": -99,
+     "uptimeSeconds": 1249615,
+     "queueLength": 0,
+     "receiveErrors": 5637
+    },
+    {
+     "t": 1791856800000,
+     "batteryMv": 3873,
+     "airtimeTxSecs": 10887,
+     "airtimeRxSecs": 30099,
+     "noiseFloorDb": -101,
+     "uptimeSeconds": 1256815,
+     "queueLength": 0,
+     "receiveErrors": 5687
+    },
+    {
+     "t": 1791860400000,
+     "batteryMv": 3875,
+     "airtimeTxSecs": 10915,
+     "airtimeRxSecs": 30137,
+     "noiseFloorDb": -104,
+     "uptimeSeconds": 1260415,
+     "queueLength": 0,
+     "receiveErrors": 5715
+    },
+    {
+     "t": 1791864000000,
+     "batteryMv": 3873,
+     "airtimeTxSecs": 10927,
+     "airtimeRxSecs": 30246,
+     "noiseFloorDb": -104,
+     "uptimeSeconds": 1264015,
+     "queueLength": 0,
+     "receiveErrors": 5765
+    },
+    {
+     "t": 1791867600000,
+     "batteryMv": 3910,
+     "airtimeTxSecs": 10959,
+     "airtimeRxSecs": 30351,
+     "noiseFloorDb": -102,
+     "uptimeSeconds": 1267615,
+     "queueLength": 0,
+     "receiveErrors": 5803
+    },
+    {
+     "t": 1791871200000,
+     "batteryMv": 3920,
+     "airtimeTxSecs": 10981,
+     "airtimeRxSecs": 30390,
+     "noiseFloorDb": -108,
+     "uptimeSeconds": 1271215,
+     "queueLength": 0,
+     "receiveErrors": 5840
+    },
+    {
+     "t": 1791874800000,
+     "batteryMv": 3943,
+     "airtimeTxSecs": 10986,
+     "airtimeRxSecs": 30541,
+     "noiseFloorDb": -109,
+     "uptimeSeconds": 1274815,
+     "queueLength": 0,
+     "receiveErrors": 5854
+    },
+    {
+     "t": 1791882000000,
+     "batteryMv": 4000,
+     "airtimeTxSecs": 11022,
+     "airtimeRxSecs": 30722,
+     "noiseFloorDb": -99,
+     "uptimeSeconds": 1282015,
+     "queueLength": 0,
+     "receiveErrors": 5928
+    },
+    {
+     "t": 1791885600000,
+     "batteryMv": 4034,
+     "airtimeTxSecs": 11060,
+     "airtimeRxSecs": 30822,
+     "noiseFloorDb": -98,
+     "uptimeSeconds": 1285615,
+     "queueLength": 0,
+     "receiveErrors": 5954
+    },
+    {
+     "t": 1791889200000,
+     "batteryMv": 4068,
+     "airtimeTxSecs": 11095,
+     "airtimeRxSecs": 30901,
+     "noiseFloorDb": -108,
+     "uptimeSeconds": 1289215,
+     "queueLength": 0,
+     "receiveErrors": 6000
+    },
+    {
+     "t": 1791892800000,
+     "batteryMv": 4082,
+     "airtimeTxSecs": 11100,
+     "airtimeRxSecs": 31056,
+     "noiseFloorDb": -99,
+     "uptimeSeconds": 1292815,
+     "queueLength": 0,
+     "receiveErrors": 6005
+    },
+    {
+     "t": 1791896400000,
+     "batteryMv": 4093,
+     "airtimeTxSecs": 11116,
+     "airtimeRxSecs": 31112,
+     "noiseFloorDb": -108,
+     "uptimeSeconds": 1296415,
+     "queueLength": 0,
+     "receiveErrors": 6039
+    },
+    {
+     "t": 1791910800000,
+     "batteryMv": 4060,
+     "airtimeTxSecs": 11225,
+     "airtimeRxSecs": 31469,
+     "noiseFloorDb": -100,
+     "uptimeSeconds": 1310815,
+     "queueLength": 0,
+     "receiveErrors": 6161
+    },
+    {
+     "t": 1791914400000,
+     "batteryMv": 4023,
+     "airtimeTxSecs": 11234,
+     "airtimeRxSecs": 31598,
+     "noiseFloorDb": -109,
+     "uptimeSeconds": 1314415,
+     "queueLength": 0,
+     "receiveErrors": 6194
+    },
+    {
+     "t": 1791918000000,
+     "batteryMv": 4000,
+     "airtimeTxSecs": 11241,
+     "airtimeRxSecs": 31732,
+     "noiseFloorDb": -103,
+     "uptimeSeconds": 1318015,
+     "queueLength": 0,
+     "receiveErrors": 6226
+    },
+    {
+     "t": 1791921600000,
+     "batteryMv": 3990,
+     "airtimeTxSecs": 11249,
+     "airtimeRxSecs": 31850,
+     "noiseFloorDb": -106,
+     "uptimeSeconds": 1321615,
+     "queueLength": 0,
+     "receiveErrors": 6242
+    },
+    {
+     "t": 1791925200000,
+     "batteryMv": 3940,
+     "airtimeTxSecs": 11258,
+     "airtimeRxSecs": 31987,
+     "noiseFloorDb": -99,
+     "uptimeSeconds": 1325215,
+     "queueLength": 0,
+     "receiveErrors": 6300
+    },
+    {
+     "t": 1791928800000,
+     "batteryMv": 3930,
+     "airtimeTxSecs": 11279,
+     "airtimeRxSecs": 32124,
+     "noiseFloorDb": -108,
+     "uptimeSeconds": 1328815,
+     "queueLength": 0,
+     "receiveErrors": 6346
+    },
+    {
+     "t": 1791950400000,
+     "batteryMv": 3885,
+     "airtimeTxSecs": 11390,
+     "airtimeRxSecs": 32724,
+     "noiseFloorDb": -110,
+     "uptimeSeconds": 1350415,
+     "queueLength": 0,
+     "receiveErrors": 6568
+    },
+    {
+     "t": 1791957600000,
+     "batteryMv": 3918,
+     "airtimeTxSecs": 11451,
+     "airtimeRxSecs": 32907,
+     "noiseFloorDb": -101,
+     "uptimeSeconds": 1357615,
+     "queueLength": 0,
+     "receiveErrors": 6626
+    },
+    {
+     "t": 1791968400000,
+     "batteryMv": 4015,
+     "airtimeTxSecs": 11506,
+     "airtimeRxSecs": 33132,
+     "noiseFloorDb": -111,
+     "uptimeSeconds": 1368415,
+     "queueLength": 0,
+     "receiveErrors": 6756
+    },
+    {
+     "t": 1791972000000,
+     "batteryMv": 4031,
+     "airtimeTxSecs": 11527,
+     "airtimeRxSecs": 33247,
+     "noiseFloorDb": -102,
+     "uptimeSeconds": 1372015,
+     "queueLength": 0,
+     "receiveErrors": 6773
+    },
+    {
+     "t": 1791975600000,
+     "batteryMv": 4048,
+     "airtimeTxSecs": 11566,
+     "airtimeRxSecs": 33281,
+     "noiseFloorDb": -109,
+     "uptimeSeconds": 1375615,
+     "queueLength": 0,
+     "receiveErrors": 6810
+    },
+    {
+     "t": 1791979200000,
+     "batteryMv": 4071,
+     "airtimeTxSecs": 11600,
+     "airtimeRxSecs": 33416,
+     "noiseFloorDb": -104,
+     "uptimeSeconds": 1379215,
+     "queueLength": 0,
+     "receiveErrors": 6832
+    },
+    {
+     "t": 1791986400000,
+     "batteryMv": 4098,
+     "airtimeTxSecs": 11660,
+     "airtimeRxSecs": 33652,
+     "noiseFloorDb": -110,
+     "uptimeSeconds": 1386415,
+     "queueLength": 0,
+     "receiveErrors": 6907
+    },
+    {
+     "t": 1791990000000,
+     "batteryMv": 4074,
+     "airtimeTxSecs": 11684,
+     "airtimeRxSecs": 33729,
+     "noiseFloorDb": -109,
+     "uptimeSeconds": 1390015,
+     "queueLength": 0,
+     "receiveErrors": 6928
+    },
+    {
+     "t": 1791993600000,
+     "batteryMv": 4063,
+     "airtimeTxSecs": 11694,
+     "airtimeRxSecs": 33884,
+     "noiseFloorDb": -100,
+     "uptimeSeconds": 1393615,
+     "queueLength": 0,
+     "receiveErrors": 6955
+    },
+    {
+     "t": 1791997200000,
+     "batteryMv": 4062,
+     "airtimeTxSecs": 11711,
+     "airtimeRxSecs": 33978,
+     "noiseFloorDb": -108,
+     "uptimeSeconds": 1397215,
+     "queueLength": 0,
+     "receiveErrors": 6955
+    }
+   ]
+  }
+ }
+}
