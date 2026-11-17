@@ -32,7 +32,7 @@ const WIDTHS = [360, 1280];
 const BOARD_WIDTHS = [1100, 1600];
 const LOOKS = { amber: {}, green: { 'mccontrol.theme': 'green' }, dark: { 'mccontrol.theme': 'dark' }, light: { 'mccontrol.theme': 'light' } };
 // Modals that take an argument are also opened with one: a node id from the fixture.
-const SAMPLE_ARGS = { node: ['17C2D9E4'], stats: ['17C2D9E4'], help: ['signing', 'codes'], unlock: ['replace', 'to/nodes'],
+const SAMPLE_ARGS = { node: ['17C2D9E4'], nodeinfo: ['17C2D9E4'], result: ['none'], stats: ['17C2D9E4'], help: ['signing', 'codes'], unlock: ['replace', 'to/nodes'],
   setup: ['key', 'node', 'area', 'groups', 'sets', 'warnings', 'display', 'settings'], run: ['cmd/-', 'set/-'] };
 // Old routes and where they must land.
 const LEGACY = { '#/nodes': '#nodes', '#/key': '#setup/key', '#/node/17C2D9E4': '#node/17C2D9E4', '#/no-such-page': '#notfound', '#/': '' };
