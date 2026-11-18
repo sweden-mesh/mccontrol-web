@@ -28,7 +28,7 @@ test('devices: add by key or prefix, unique node and name, update, remove leaves
   await assert.rejects(s.devices.add({ node: '3cf80a50', region: 'JKG' }), /already/);
   await assert.rejects(s.devices.add({ node: '53429658', region: 'JKG', name: 'gisebo' }), /named/);
   await assert.rejects(s.devices.add({ node: 'F355', region: 'JKG' }), /8 hex/);
-  await assert.rejects(s.devices.add({ node: '53429658', region: 'J' }), /region/);
+  await assert.rejects(s.devices.add({ node: '53429658', region: 'J' }), /IATA/);
   const g = await s.devices.add({ node: '53429658', region: 'JKG' });
   assert.equal(g.key, null);
   assert.equal((await s.devices.update('53429658', { name: 'Granarp' })).name, 'Granarp');
