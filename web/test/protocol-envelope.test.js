@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import * as C from '../lib/protocol/constants.js';
 import * as M3 from '../lib/protocol/mcc3.js';
 import * as BOOK from '../lib/protocol/book.js';
+import * as HIST from '../lib/protocol/history.js';
 import { buildV1, buildV2, isTransmit, v2Key, v2Nonce } from '../lib/protocol/envelope.js';
 import { codeHelp, codeName, parseAny, parseR3, parseResult } from '../lib/protocol/results.js';
 import { makeToken, username } from '../lib/protocol/token.js';
@@ -44,6 +45,20 @@ test('the constants are the ones Python exports', () => {
       wait_retained_secs: BOOK.WAIT_RETAINED_SECS, min_write_gap_secs: BOOK.MIN_WRITE_GAP_SECS,
       rewrite_after_days: BOOK.REWRITE_AFTER_DAYS, server_expiry_days: BOOK.SERVER_EXPIRY_DAYS,
       terminal_read_after_secs: BOOK.TERMINAL_READ_AFTER_SECS,
+    },
+    // the command server's sealed history (W-65): lib/protocol/history.js
+    mcc3_history: {
+      request_topic: `${HIST.REQUEST_TOPIC_PREFIX}<RID>`, reply_topic: `${HIST.REPLY_TOPIC_PREFIX}<RID>`,
+      kind: { request: HIST.KIND_REQUEST, chunk: HIST.KIND_CHUNK, alive: HIST.KIND_ALIVE, announce: HIST.KIND_ANNOUNCE, offline: HIST.KIND_OFFLINE },
+      record: HIST.RECORD, record_body: HIST.BODY, announce_bytes: HIST.ANNOUNCE_TRAVEL, request_head: HIST.REQUEST_HEAD,
+      max_keys: HIST.MAX_KEYS, request_sizes: [...HIST.REQUEST_SIZES], chunk_head: HIST.CHUNK_HEAD, chunk_records: HIST.CHUNK_RECORDS,
+      max_chunk_chars: HIST.MAX_CHUNK_CHARS, max_packet: HIST.MAX_PACKET, flags: { last: HIST.FLAG_LAST, cut: HIST.FLAG_CUT },
+      tiers: { keep_all_secs: HIST.TIERS.keepAllSecs, hourly_until_secs: HIST.TIERS.hourlyUntilSecs,
+        six_hourly_until_secs: HIST.TIERS.sixHourlyUntilSecs, announce_secs: HIST.TIERS.announceSecs, drop_after_secs: HIST.TIERS.dropAfterSecs,
+        hour: HIST.TIERS.hour, six_hours: HIST.TIERS.sixHours },
+      caps: { requests_per_hour: HIST.CAPS.requestsPerHour, bytes_per_hour: HIST.CAPS.bytesPerHour,
+        chunks_per_answer: HIST.CAPS.chunksPerAnswer, stored_keys: HIST.CAPS.storedKeys },
+      vectors: 'vectors/history-vectors.json',
     },
   };
   // keys that start with _ are for the reader (the source, the mesh road's layout in words)

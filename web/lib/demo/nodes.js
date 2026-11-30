@@ -15,6 +15,10 @@
 //   plane.broker.WebSocket     what the page's mqtt client is given
 //   plane.nodes                Map(KEY -> the node's state), for the tests
 //
+// The command server's sealed history (W-65g): a request on `mcc/hist/<RID>` is answered on
+// `mcc/h/<RID>` in chunks, as the real server does, from lib/demo/history.js's 90 days of the asked
+// node (made the first time it is asked for), and each alive sent since is added to it.
+//
 // `delay(node, what)` is the milliseconds a node takes to answer (1 to 4 s in the page, 0 in a test);
 // `now()` its clock.
 import { createFakeBroker } from './broker.js';
@@ -23,6 +27,9 @@ import { ANNOUNCE_VERSION, DEMO_REGION, near } from './world.js';
 import * as mcc3 from '../protocol/mcc3.js';
 import { keyFromSeed } from '../key/handle.js';
 import { fromHex, fromUtf8 } from '../bytes.js';
+import { KIND_ALIVE, REQUEST_TOPIC_PREFIX, REPLY_TOPIC_PREFIX, answer as historyAnswer, decodeRequest, record } from '../protocol/history.js';
+import { unb64url } from '../protocol/text.js';
+import { demoRecords } from './history.js';
 
 export const RATE_PER_HOUR = 50;
 // The firmware counts airtime (5 % of 15 minutes, then 1 %); here that is about so many sends.
@@ -96,9 +103,30 @@ export function demoPlane(world, { rules, now = () => Date.now(), delay = demoDe
     const uptime = Math.floor((at - x.state.started) / 1000);
     x.sequence += 1;
     const relays = x.state.settings['relay'] === 'own' && rules.canRelay(x.state.version) === true;
-    broker.retain(mcc3.aliveTopic(x.n.key), mcc3.sealAlive(x.keys, { boot: x.state.boot, sequence: Math.floor(uptime / 900) + x.sequence, uptime,
+    const payload = mcc3.sealAlive(x.keys, { boot: x.state.boot, sequence: Math.floor(uptime / 900) + x.sequence, uptime,
       clock: Math.floor(at / 1000), last_counter: x.lastCounter, interval: 900, flags: UPLINK | (relays ? mcc3.ALIVE_FLAG_RELAY : 0), mesh: 1,
-      fingerprint: x.owner.slice(0, 8), via: x.rekeyed ? 2 : 0, version: x.state.version, region: DEMO_REGION, name: x.state.name }));
+      fingerprint: x.owner.slice(0, 8), via: x.rekeyed ? 2 : 0, version: x.state.version, region: DEMO_REGION, name: x.state.name });
+    broker.retain(mcc3.aliveTopic(x.n.key), payload);
+    stored.get(x.n.key)?.push(record(Math.floor(at / 1000), KIND_ALIVE, unb64url(payload)));
+  }
+
+  // The history: KEY -> its records, made when first asked for. Any node of the world, the one
+  // gone offline too (it is on no plane, but the server kept what it sent).
+  const stored = new Map();
+  function historyOf(key) {
+    if (!stored.has(key)) {
+      const n = [...world.nodes, ...(world.announced || [])].find((m) => m.key === key);
+      stored.set(key, n && ['wifi', 'relay', 'mesh', 'offline'].includes(n.kind) ? demoRecords(n, nodes.get(key)?.owner || owner, now()) : []);
+    }
+    return stored.get(key);
+  }
+  function answerHistory(b, p) {
+    const rid = p.topic.slice(REQUEST_TOPIC_PREFIX.length);
+    if (!/^[0-9A-F]{32}$/.test(rid) || p.retain) return;
+    let req;
+    try { req = decodeRequest(fromUtf8(p.payload)); } catch { return; }      // refused at publish: no answer
+    const chunks = historyAnswer(req.start, req.keys, Object.fromEntries(req.keys.map((k) => [k, historyOf(k)])));
+    later(delay({ i: 0 }, 'history'), () => { for (const c of chunks) b.publish(`${REPLY_TOPIC_PREFIX}${rid}`, c); });
   }
 
   const neighbours = (x) => world.nodes.filter((m) => near(x.n, m) && m.heard !== null && m.kind !== 'offline')
@@ -178,6 +206,7 @@ export function demoPlane(world, { rules, now = () => Date.now(), delay = demoDe
 
   const broker = createFakeBroker({
     onPublish(b, p) {
+      if (p.topic.startsWith(REQUEST_TOPIC_PREFIX)) return answerHistory(b, p);
       const key = mcc3.nodeFromTopic(p.topic);
       const x = key && p.topic === mcc3.commandTopic(key) ? nodes.get(key) : null;
       if (!x || x.n.kind === 'mesh' || rebooting(x)) return;      // not on Wi-Fi, or restarting: silence

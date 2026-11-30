@@ -58,7 +58,8 @@ async function demoJobs(readOnly) {
   const never = (name) => async () => { touched.push(name); throw new Error(`${name} was reached`); };
   const jobs = createJobs({ ring: { handle: () => handle, hold: () => () => {}, touch() {} }, stores, rules: rulesFrom(data), brokers: data.brokers,
     results: data.results, readOnly, transport: { send: never('transport.send'), discover: never('transport.discover') },
-    plane: { send: never('plane.send'), scan: never('plane.scan'), forward: never('plane.forward') }, meshSend: never('mesh') });
+    plane: { send: never('plane.send'), scan: never('plane.scan'), forward: never('plane.forward') }, meshSend: never('mesh'),
+    readingsLoader: never('readings') });
   return { jobs, w, touched };
 }
 
@@ -74,6 +75,7 @@ test('read-only: every job that would sign, publish or read the plane refuses be
     update: () => jobs.update({ node, target: 'v1.18.0-lou-20' }),
     checkMeshNode: () => jobs.checkMeshNode({ candidate: { key: w.nodes[4].key, name: 'x' } }),
     checkNeighbours: () => jobs.checkNeighbours({ relay: w.nodes[0].node, target: w.nodes[4].node }),
+    readings: () => jobs.readings({ key: w.nodes[2].key }),
   };
   assert.deepEqual(Object.keys(attempts).sort(), Object.keys(jobs).filter((k) => typeof jobs[k] === 'function' && k !== 'adopt').sort(), 'every job is tried');
   for (const [name, run] of Object.entries(attempts)) {

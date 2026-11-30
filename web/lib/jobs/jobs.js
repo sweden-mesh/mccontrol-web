@@ -49,6 +49,7 @@ import {
   relayMisses, relayRefusal,
 } from './relay.js';
 import { MESH_ROADS, advice, refusedCount, step } from './silence.js';
+import { loadReadings } from './history.js';
 
 export { JobError } from './checks.js';
 
@@ -112,7 +113,7 @@ export const valueOf = (reply) => String(reply || '').replace(/^>\s*/, '').trim(
 
 export function createJobs({
   ring, stores, rules, brokers, results, transport = { send: realSend, discover: realDiscover }, connect,
-  plane = { send: realSendMcc3, scan: realScanAlive, forward: realForwardMcc3 }, random = Math.random,
+  plane = { send: realSendMcc3, scan: realScanAlive, forward: realForwardMcc3 }, random = Math.random, readingsLoader = loadReadings,
   waitSecs = null, sleep = sleepFor, configExtra = {}, configOf = (region) => configFor(brokers, region),
   companion = () => null, meshSend = realMeshSend, meshAfterMins = () => MESH_AFTER_MINS, mqttSeen = null,
   now = () => Date.now(), readOnly = false, hopHandle = null, observerName = null,
@@ -931,5 +932,20 @@ export function createJobs({
     });
   }
 
-  return Object.freeze({ send, runSet, discover, discoverAlive, adopt, refresh, update, checkMeshNode, checkNeighbours, DISCOVERY_COMMAND });
+  // The command server's sealed history of one node (W-65g), opened and kept in the readings store:
+  // { start, added, dropped, cut, complete }. `key` is the node's whole public key. Reads only:
+  // the one publish is the request to the command server, nothing goes on the air.
+  async function readings({ key, signal, waitSecs: wait = null } = {}) {
+    return withKey(async (handle) => {
+      const secrets = await loadSecrets();
+      const before = Object.keys(secrets).length;
+      try {
+        return await readingsLoader({ stores, handle, secrets, config: config(''), connect, key, signal, ...(wait ? { waitSecs: wait } : {}) });
+      } finally {
+        if (Object.keys(secrets).length !== before) await saveSecrets(secrets);
+      }
+    });
+  }
+
+  return Object.freeze({ send, runSet, discover, discoverAlive, adopt, refresh, update, checkMeshNode, checkNeighbours, readings, DISCOVERY_COMMAND });
 }
