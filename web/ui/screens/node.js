@@ -180,6 +180,7 @@ export function editForm(ctx, svc, device, redraw) {
     if (!ok) return;
     if (device.heard) await keepOut(svc.stores, device.node);   // found by its announce: hidden here from now on
     await svc.stores.devices.remove(device.node);
+    if (device.key) await svc.stores.book.removed(device.key);   // and in the owner's book: out on every client until added again
     dataChanged('devices');
     ctx.notify(ctx.t('node.forgotten', { name: nameOf(device) }));
     ctx.navigate('#/nodes');

@@ -12,7 +12,8 @@
 // only, which the page's wss:// is; a plain ws:// test broker is refused here.
 //
 // `connect` replaces createMqttClient (tests pass a fake broker). Nothing here is sent without a
-// call to sendMcc3 or forwardMcc3; scanAlive only subscribes and reads.
+// call to sendMcc3 or forwardMcc3, or a write of the owner's book (withBook, writeBook), which goes
+// to the command server only, never on the air; scanAlive and readBook only subscribe and read.
 import { throwawayKey } from '../key/handle.js';
 import { makeResult } from './results.js';
 import { DEFAULT_TTL_SECS, NODE_HEX_LEN } from './constants.js';
@@ -27,6 +28,7 @@ import {
 } from './mcc3.js';
 import { fromHex, toHex } from '../bytes.js';
 import { nodeKey } from './topics.js';
+import { WAIT_RETAINED_SECS, openBook, topic as bookTopic } from './book.js';
 
 const nowSecs = () => Math.floor(Date.now() / 1000);
 
@@ -240,3 +242,49 @@ export async function scanAlive({
   if (refused) throw new Error(`${config.broker} refused the subscription to ${ALIVE_FILTER}`);
   return seen;
 }
+
+// -- the owner's node book (W-42) --------------------------------------------------------------
+
+// The command server does not keep books (it refused the subscription): nothing is written then.
+export class BookRefused extends Error {
+  constructor(message) { super(message); this.name = 'BookRefused'; this.code = 'book-refused'; }
+}
+
+// One connection to the owner's book on the exact `mcc/book/<ID>`, never `mcc/book/+`: the ID is
+// the book's secret, since the broker cannot refuse an overwrite or an empty publish from any login.
+// `work({ read, write, topic })`:
+//   read({ lastCounter })  the retained book, waited for at most `waitSecs`: { counter, doc }, or
+//                          null when there is none, it is empty, or it does not open (a reader
+//                          refuses silently and changes nothing)
+//   write(payload)         publish it retained (QoS 1); '' clears the server's copy
+// The ID and K_book come from `handle.bookKeys()`; the seed stays in the handle.
+export async function withBook({ config, handle, connect, waitSecs = WAIT_RETAINED_SECS, signal }, work) {
+  const topic = bookTopic(handle.bookKeys().idHex);
+  let got = null;
+  let subscribed = false;
+  const onMessage = (msgTopic, bytes) => { if (msgTopic === topic && got === null) got = bytes || new Uint8Array(0); };
+  const client = await connectPlane(config, { connect, onMessage });
+  try {
+    const read = async ({ lastCounter = null } = {}) => {
+      if (!subscribed) {
+        const granted = await client.subscribe([{ topic, qos: 1 }]);
+        if (granted?.[0] === SUBACK_FAILURE) throw new BookRefused(`${config.broker} keeps no book`);
+        subscribed = true;
+        await waitFor(waitSecs, () => got !== null, () => [], null, { signal });
+      }
+      if (!got || !got.length) return null;
+      try { return await openBook(handle, handle.bookKeys().idHex, got, { lastCounter }); } catch (e) {
+        if (e instanceof Refused) return null;
+        throw e;
+      }
+    };
+    const write = (payload) => client.publish(topic, payload, { qos: 1, retain: true });
+    return await work({ read, write, topic });
+  } finally {
+    await client.close();
+  }
+}
+
+export const readBook = ({ lastCounter = null, ...opts }) => withBook(opts, (b) => b.read({ lastCounter }));
+
+export const writeBook = ({ payload, ...opts }) => withBook(opts, (b) => b.write(payload));

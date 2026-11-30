@@ -172,7 +172,8 @@ export function createDiscovery({
     const now = clock.now();
     const { regions: list } = await regions();
     let runs = pruned(await readRuns(), now);
-    const ignored = new Set(await readIgnored());
+    // Kept out: removed here with undo, and every node the owner removed from the book (W-42).
+    const ignored = new Set([...await readIgnored(), ...(stores.book ? await stores.book.removedNodes() : [])]);
     const outcome = { at: now, regions: [], alive: null, added: [], known: 0, ignored: 0, rejected: [], failed: [], skipped: [], undone: false };
     const inHour = () => new Set(Object.entries(runs).filter(([r, l]) => r !== ALIVE && l.some((t) => clock.now() - t < HOUR_MS)).map(([r]) => r));
 
@@ -303,7 +304,7 @@ export function createDiscovery({
   async function meshCandidates(companion) {
     if (!companion || companion.closed) return [];
     const known = new Set((await stores.devices.list()).map((d) => d.node));
-    const ignored = new Set(await readIgnored());
+    const ignored = new Set([...await readIgnored(), ...(stores.book ? await stores.book.removedNodes() : [])]);
     return (await companion.contacts())
       .filter((c) => c.type === 2 && /^[0-9A-F]{64}$/.test(c.publicKey))
       .map((c) => ({ node: c.publicKey.slice(0, 8), key: c.publicKey, name: c.name, hops: c.hops, source: 'companion' }))
@@ -312,7 +313,7 @@ export function createDiscovery({
 
   // Add a candidate as a mesh-only node, by its whole key (no region: a mesh-only node has none).
   async function addMeshNode(candidate) {
-    const d = await jobs.adopt({ node: candidate.node, key: candidate.key, region: '', name: candidate.name, verified: null });
+    const d = await jobs.adopt({ node: candidate.node, key: candidate.key, region: '', name: candidate.name, verified: null }, '', { owner: true });
     const out = await stores.devices.update(d.node, { meshOnly: true });
     await refreshState();
     return out;

@@ -109,7 +109,7 @@ function discoverForm(ctx, svc, redraw) {
         const add = h('button', { type: 'button', class: 'tool' }, ctx.t('nodes.adopt'));
         add.addEventListener('click', async () => {
           try {
-            await svc.jobs.adopt({ node: f.key, key: f.key, region: '', alive: f.alive, heard: f.heard, catchers: f.catchers }, name.value);
+            await svc.jobs.adopt({ node: f.key, key: f.key, region: '', alive: f.alive, heard: f.heard, catchers: f.catchers }, name.value, { owner: true });
             add.replaceWith(h('span', {}, ctx.t('nodes.adopted')));
             redraw();
             dataChanged('devices');
@@ -143,6 +143,7 @@ function addForm(ctx, svc, redraw) {
       const k = key.value.replace(/\s+/g, '').toUpperCase();
       if (!/^[0-9A-F]{64}$/.test(k)) throw new Error(ctx.t('nodes.wholeKey'));
       await svc.stores.devices.add({ node: k, key: k, region: '', name: name.value });
+      await svc.stores.book.added(k);   // the owner's add: listed in the book again, even after a removal
       await svc.stores.devices.update(k.slice(0, 8), { meshOnly: uplink.value === 'mesh' });
       out.textContent = ctx.t('nodes.added');
       form.reset();

@@ -203,6 +203,18 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
           problems.push(...await verifyWalk(page, join(out, `demo-${look}-${width}-verify.png`)));
           await page.evaluate(() => { location.hash = ''; });
         }
+        // W-42: the demo keeps no owner's book: no sync runs, and its command server was sent nothing on mcc/book.
+        const book = await page.evaluate(async (ro) => {
+          const running = Boolean((await import('./ui/book.js')).bookSync());
+          if (ro) return { running, used: 0, sent: 1 };
+          const { broker } = await (await import('./ui/demo/mode.js')).demoPlaneReady();
+          const used = broker.received.filter((x) => (x.type === 'publish' && x.topic.startsWith('mcc/book'))
+            || (x.type === 'subscribe' && x.topics.some((t) => t.topic.startsWith('mcc/book')))).length;
+          return { running, used, sent: broker.received.filter((x) => x.type === 'publish').length };
+        }, readOnly);
+        if (book.running) problems.push('a book sync runs in the demo');
+        if (book.used) problems.push(`the demo used mcc/book ${book.used} times`);
+        if (!book.sent) problems.push('the demo broker saw no publish at all (the mcc/book check reads the wrong broker)');
         const foot = await page.evaluate(() => document.body.innerText);
         if (/unreachable|kan inte nås|not registered/i.test(foot)) problems.push('the status still speaks of an unreachable command server');
         await page.screenshot({ path: join(out, `demo-${look}-${width}.png`) });

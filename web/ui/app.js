@@ -35,6 +35,7 @@ import { drawStandard, layoutSwitch } from './standard/index.js';
 import { setStatusItem, statusItems, onStatusChange } from './statusline.js';
 import { bindKey, handleKey, onKeysChange } from './keys.js';
 import { startAutomation } from './automation.js';
+import { startBook } from './book.js';
 import { mountUsbDebug } from './usb-debug.js';
 import './tiles/index.js';
 import './modals/index.js';
@@ -227,6 +228,8 @@ async function start() {
   mountUsbDebug();   // only with ?usbdebug=1 (W-25b)
   // Discovery, the area and the status refresh (W-20a, W-20b, W-20e): never in the way of the start.
   startAutomation({ t: () => t, notify }).catch((err) => console.warn('automatic discovery and refresh are off:', err));
+  // The owner's node book (W-42): read and merged at unlock, written after a change; never in the demo.
+  try { startBook({ t: () => t, notify }); } catch (err) { console.warn('the node book is off:', err); }
 
   addEventListener('hashchange', () => route());
   $('modal').addEventListener('cancel', (e) => { if (gated() && currentModal()?.name === 'unlock') e.preventDefault(); });

@@ -688,7 +688,7 @@ export function createJobs({
       });
       if (!out.result) return { answered: false, result: null, device: null, info: out.info };
       const existing = await stores.devices.get(node);
-      const device = existing || await adopt({ node, key, region: r, name, verified: null });
+      const device = existing || await adopt({ node, key, region: r, name, verified: null }, '', { owner: true });
       await stores.devices.update(device.node, { meshOnly: true });
       await land(await stores.devices.get(device.node), 'ver', out.topic, out.result, batchId(), 'mesh-only check', 'mesh', null, { direct: out.info?.hops >= 0 });
       return { answered: true, result: out.result, device: await stores.devices.get(device.node), info: out.info };
@@ -715,14 +715,21 @@ export function createJobs({
   }
 
   // Remember a discovered node. A taken name gets -2, -3 ... A node found by its alive has a
-  // whole key and no region: mcc3 needs none.
-  async function adopt(entry, name = '') {
+  // whole key and no region: mcc3 needs none. `owner`: the owner's own press (adopt, add, check),
+  // which lists the node in the owner's book again even after a removal (W-42); anything else
+  // never adds a node the owner removed.
+  async function adopt(entry, name = '', { owner = false } = {}) {
+    const node8 = String(entry.node || '').slice(0, 8).toUpperCase();
+    if (!owner && stores.book && (await stores.book.removedNodes()).has(node8)) {
+      throw new JobError('removed', { node: node8 }, 'the owner removed this node');
+    }
     const all = await stores.devices.list();
     const base = String(name || entry.name || '').trim();
     let chosen = base;
     for (let n = 2; chosen && all.some((d) => d.name.toLowerCase() === chosen.toLowerCase()); n += 1) chosen = `${base}-${n}`;
     const key = entry.verified === false ? null : (entry.key || null);   // never a key from a forged answer
     const added = await stores.devices.add({ node: entry.node.slice(0, 8), key, region: entry.region || '', name: chosen, notes: '' });
+    if (owner && key && stores.book) await stores.book.added(key);
     if (entry.heard && key) {            // found by its announce: a node without Wi-Fi, and who heard it
       return stores.devices.update(added.node, { heard: entry.heard, catchers: entry.catchers || [], meshOnly: true,
         ...(entry.heard.version ? { ver: entry.heard.version.slice(0, 60) } : {}) });
