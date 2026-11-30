@@ -21,6 +21,7 @@ export function newState(world, n) {
       'autoreply.region': DEMO_REGION, 'autoreply.slot': '1', 'autoreply.slots': '4', 'autoreply.window': '300', 'autoreply.national': 'auto',
       'mqtt.status': 'on', 'mqtt.packets': 'on', 'mqtt.raw': 'off', 'mqtt.neighbors': 'on', 'mqtt.iata': 'JKG', 'mqtt.interval': '300',
       'relay': n.kind === 'relay' ? 'own' : 'off', 'relay.guest': '10', 'cmd': 'on demo.invalid', 'cmd.mesh': 'auto, closed: the command server is reachable', 'alive.interval': '15',
+      'announce.low': '3600', 'announce.critical': '3400',
     },
     switches: { powersaving: 'off', gps: 'off' },
     regions: { home: DEMO_REGION, default: 'se', list: ['*', DEMO_REGION, 'se'] },

@@ -85,3 +85,13 @@ test('command building', () => {
     assert.equal(rules.build(entry, c.values), c.built, c.text);
   }
 });
+
+test('a setting with a value arrives with its name: set announce.low 3600 from lou-21', () => {
+  const lou20 = 'nrf52-v1.18.0-lou-20-rc-1a2b3c4d', lou21 = 'nrf52-v1.18.0-lou-21-rc-1a2b3c4d';
+  for (const c of ['set announce.low 3600', 'set announce.critical 0', 'get announce.low']) {
+    assert.equal(rules.admits(lou20, c), false, c);
+    assert.equal(rules.admits(lou21, c), true, c);
+  }
+  assert.equal(rules.admits(lou20, 'get relay'), true);
+  assert.equal(rules.admits(lou20, 'get relay.guest'), false);
+});

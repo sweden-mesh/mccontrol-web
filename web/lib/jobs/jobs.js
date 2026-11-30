@@ -70,7 +70,7 @@ function aliveRecord(fields, state, at) {
   const rec = { state, at: new Date(at).toISOString() };
   if (fields) {
     for (const k of ['boot', 'sequence', 'uptime', 'clock', 'last_counter', 'interval', 'flags', 'mesh', 'fingerprint',
-      'version', 'region', 'name', 'relay']) rec[k] = fields[k];
+      'version', 'region', 'name', 'relay', 'battery_mv']) rec[k] = fields[k];
     rec.old_scheme = Boolean(fields.flags & 1);
   }
   return rec;

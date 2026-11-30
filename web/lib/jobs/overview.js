@@ -32,13 +32,16 @@ export function sensorsBatteryMv(reply) {
 // The newest battery reading of a node, or null: { mv, at (ms or null), source, by, byName }.
 // source 'beacon' is the node's own status (a node on Wi-Fi); 'heard' is the announce of a node
 // without Wi-Fi, caught by the owner's Observer node `by`; 'sensors' is the node's last answer to
-// `get sensors` (W-64: any road, a forged one never). With several, the newest.
+// `get sensors` (W-64: any road, a forged one never); 'alive' is the node's alive message (lou-21,
+// L21-I7). With several, the newest.
 export function batteryReading(device) {
   const ms = (t) => { const at = Date.parse(t || ''); return Number.isFinite(at) ? at : null; };
   const out = [];
   if (batteryKnown(device?.fleet?.batteryMv)) out.push({ mv: device.fleet.batteryMv, at: ms(device.fleet.seen), source: 'beacon', by: null, byName: null });
   const h = device?.heard;
   if (batteryKnown(h?.batteryMv)) out.push({ mv: h.batteryMv, at: ms(h.at), source: 'heard', by: h.by || null, byName: h.byName || null });
+  const a = device?.alive;
+  if (batteryKnown(a?.battery_mv)) out.push({ mv: a.battery_mv, at: ms(a.at), source: 'alive', by: null, byName: null });
   const r = device?.reads?.['get sensors'];
   const smv = r && r.verified !== false ? sensorsBatteryMv(r.reply) : null;
   if (batteryKnown(smv)) out.push({ mv: smv, at: ms(r.at), source: 'sensors', by: null, byName: null });

@@ -462,14 +462,25 @@ export function openForwardResult(keys, payload) {
 // -- alive (mcc/alive/<KEY>, retained) -------------------------------------------------------
 
 export const ALIVE_FIELDS = Object.freeze(['boot', 'sequence', 'uptime', 'clock', 'last_counter', 'interval', 'flags',
-  'mesh', 'fingerprint', 'via', 'version', 'region', 'name']);
+  'mesh', 'fingerprint', 'via', 'battery_mv', 'version', 'region', 'name']);
+
+// The battery (lou-21, byte 31): 2500 + 20 x b mV, 0 no reading, 255 at 7.6 V or more, a reading
+// under 2520 mV as 1. Older nodes leave the byte 0.
+export const ALIVE_BATTERY = Object.freeze({ base_mv: 2500, step_mv: 20 });
+export function aliveBatteryByte(mv) {
+  if (!mv) return 0;
+  return Math.max(1, Math.min(255, Math.floor((mv - ALIVE_BATTERY.base_mv) / ALIVE_BATTERY.step_mv)));
+}
+export function aliveBatteryMv(byte) {
+  return byte === 0 ? null : ALIVE_BATTERY.base_mv + ALIVE_BATTERY.step_mv * byte;
+}
 
 const lp = (text, limit) => { const data = cutUtf8(utf8(text), limit); return concat(Uint8Array.of(data.length), data); };
 
 // The node's alive payload; for the vectors and the test fakes. The region is folded to lower case.
 export function sealAlive(keys, f, { nonce = null } = {}) {
   const plain = concat(u32(f.boot), u32(f.sequence), u32(f.uptime), u32(f.clock), u32(f.last_counter), u32(f.interval),
-    Uint8Array.of(f.flags, f.mesh), fromHex(f.fingerprint), Uint8Array.of(f.via, 0),
+    Uint8Array.of(f.flags, f.mesh), fromHex(f.fingerprint), Uint8Array.of(f.via, aliveBatteryByte(f.battery_mv)),
     lp(f.version, ALIVE_MAX.version), lp(String(f.region).toLowerCase(), ALIVE_MAX.region), lp(f.name, ALIVE_MAX.name));
   const n = asNonce(nonce);
   const header = concat(Uint8Array.of(KIND.alive), n);
@@ -487,7 +498,7 @@ export function openAlive(keys, payload) {
   const out = {};
   ALIVE_FIELDS.slice(0, 6).forEach((name, i) => { out[name] = readU32(p, 4 * i); });
   Object.assign(out, { flags: p[24], mesh: p[25], fingerprint: toHex(p.subarray(26, 30), true), via: p[30],
-    relay: Boolean(p[24] & ALIVE_FLAG_RELAY) });
+    battery_mv: aliveBatteryMv(p[31]), relay: Boolean(p[24] & ALIVE_FLAG_RELAY) });
   let at = 32;
   for (const name of ['version', 'region', 'name']) {
     const n = p[at];

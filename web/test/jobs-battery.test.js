@@ -57,3 +57,10 @@ test('the words: a get sensors reading says where it came from', async () => {
     for (const k of ['battery.fromSensors', 'tile.readBattery', 'tile.readBatteryAir']) assert.ok(strings[k] && !/—|–/.test(strings[k]), `${lang} ${k}`);
   }
 });
+
+test('the alive message\'s battery (lou-21) is a reading like the others, the newest wins', () => {
+  const d = { alive: { state: 'online', at: '2026-11-30T09:00:00Z', battery_mv: 3920 },
+    fleet: { batteryMv: 4000, seen: '2026-11-30T06:00:00Z' } };
+  assert.deepEqual(batteryReading(d), { mv: 3920, at: Date.parse('2026-11-30T09:00:00Z'), source: 'alive', by: null, byName: null });
+  assert.equal(batteryReading({ ...d, alive: { ...d.alive, battery_mv: null } }).source, 'beacon');
+});
