@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../lib/protocol/constants.js';
 import * as M3 from '../lib/protocol/mcc3.js';
+import * as BOOK from '../lib/protocol/book.js';
 import { buildV1, buildV2, isTransmit, v2Key, v2Nonce } from '../lib/protocol/envelope.js';
 import { codeHelp, codeName, parseAny, parseR3, parseResult } from '../lib/protocol/results.js';
 import { makeToken, username } from '../lib/protocol/token.js';
@@ -34,6 +35,15 @@ test('the constants are the ones Python exports', () => {
       result_plaintext: M3.FORWARD_RESULT_PLAIN, result_path: M3.FORWARD_RESULT_PATH, max_response: M3.FORWARD_MAX_RESPONSE,
       routes: { ...M3.ROUTES }, statuses: [...M3.FORWARD_STATUSES], sent: { ...M3.SENT }, snr_none: M3.SNR_NONE,
       path_none: M3.PATH_NONE, max_ttl_secs: M3.FORWARD_MAX_TTL,
+    },
+    // the owner's node book (W-42): lib/protocol/book.js
+    mcc3_book: {
+      topic: `${BOOK.TOPIC_PREFIX}<ID>`, kind: BOOK.KIND, format: BOOK.FORMAT, hkdf_info: { ...BOOK.INFO }, sig_label: BOOK.SIG_LABEL,
+      head: BOOK.HEAD, block: BOOK.BLOCK, max_blocks: BOOK.MAX_BLOCKS, sizes: [...BOOK.SIZES], max_body: BOOK.MAX_BODY,
+      version: BOOK.VERSION, by: [...BOOK.BY], plain_fields: [...BOOK.PLAIN_FIELDS], relay_fields: [...BOOK.RELAY_FIELDS],
+      wait_retained_secs: BOOK.WAIT_RETAINED_SECS, min_write_gap_secs: BOOK.MIN_WRITE_GAP_SECS,
+      rewrite_after_days: BOOK.REWRITE_AFTER_DAYS, server_expiry_days: BOOK.SERVER_EXPIRY_DAYS,
+      terminal_read_after_secs: BOOK.TERMINAL_READ_AFTER_SECS,
     },
   };
   // keys that start with _ are for the reader (the source, the mesh road's layout in words)

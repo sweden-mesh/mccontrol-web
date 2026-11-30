@@ -9,6 +9,9 @@
 //                          on the seed HKDF-SHA256(seed, salt empty, "mcc3/guestkey/"), so a stranger's
 //                          relay never sees this key; made again each call, never stored or shown.
 //                          The caller forgets it after use.
+//   bookKeys()             the owner's node book (W-42): { idHex, key }, the book ID as 64 upper-case hex
+//                          (HKDF-SHA256(seed, salt empty, "mcc3/bookid/")) and K_book ("mcc3/bookkey/");
+//                          made again each call, never stored. The ID names the topic and is kept secret.
 //   sealLocal(bytes)       encrypt something this browser keeps beside the key (the mcc3 shared
 //   openLocal(sealed)      secrets): ChaCha20-Poly1305 under HKDF(seed, "mccontrol-web/local"),
 //                          so it opens only while this key is unlocked; openLocal throws on a forgery
@@ -26,6 +29,8 @@ import { concat, fromHex, toHex, utf8 } from '../bytes.js';
 
 const LOCAL_INFO = 'mccontrol-web/local';
 export const GUEST_KEY_INFO = 'mcc3/guestkey/';
+export const BOOK_ID_INFO = 'mcc3/bookid/';
+export const BOOK_KEY_INFO = 'mcc3/bookkey/';
 
 export function keyFromSeed(seedBytes) {
   if (!(seedBytes instanceof Uint8Array) || seedBytes.length !== 32) {
@@ -46,6 +51,10 @@ export function keyFromSeed(seedBytes) {
       ed25519.utils.toMontgomery(fromHex(nodeKeyHex)),
     ),
     guest: () => keyFromSeed(hkdf(sha256, live(), new Uint8Array(0), utf8(GUEST_KEY_INFO), 32)),
+    bookKeys: () => {
+      const one = (info) => hkdf(sha256, live(), new Uint8Array(0), utf8(info), 32);
+      return Object.freeze({ idHex: toHex(one(BOOK_ID_INFO), true), key: one(BOOK_KEY_INFO) });
+    },
     sealLocal: (bytes) => {
       const nonce = globalThis.crypto.getRandomValues(new Uint8Array(12));
       return concat(nonce, chacha20poly1305(hkdf(sha256, live(), new Uint8Array(0), utf8(LOCAL_INFO), 32), nonce).encrypt(bytes));

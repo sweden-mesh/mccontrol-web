@@ -3,7 +3,7 @@
 | File | Holds |
 |---|---|
 | `keyring.js` | the API the app uses: create, import, unlock, lock, auto-lock, backup, showing the private key, fingerprint unlock, and the second key of a replacement on the nodes (`rekey*`) |
-| `handle.js` | seed -> frozen handle (`publicKeyHex`, `sign`, `sharedSecret`, `forget`) |
+| `handle.js` | seed -> frozen handle (`publicKeyHex`, `sign`, `sharedSecret`, `guest`, `bookKeys`, `forget`) |
 | `backup.js` | the backup file and the at-rest encryption (one format), internal |
 | `prf.js` | fingerprint/face unlock through a passkey's PRF output, internal |
 | `storage.js` | `indexedDbStorage(indexedDB)` and `memoryStorage()`, one record per key id |
