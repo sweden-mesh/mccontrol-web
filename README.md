@@ -16,7 +16,7 @@ identity or radio; the command key changes only by `rekey`, signed by the key in
 
 ## What you can do with it
 
-- **See your repeaters.** The page finds every lou-20 node of yours that has Wi-Fi by itself, from a
+- **See your repeaters.** The page finds every node of yours on lou-20 or later that has Wi-Fi by itself, from a
   sealed message only your key opens, and shows each with its firmware, battery, uptime, neighbours,
   place on the map and whether it needs attention.
 - **Send it a command and read the answer.** Anything the repeater's own console answers, except
@@ -92,7 +92,7 @@ mcc3; mccontrol-spec's wire format has the bytes):
   reply topic named only inside the command. The command server sees neither the command nor
   who sent it: the page signs in with a throwaway key drawn for each session. There is no IATA,
   no region and no broadcast topic, and every node uses the shared command server.
-- **Discovery from alive.** Each lou-20 Observer node keeps a sealed "alive" message on the command
+- **Discovery from alive.** Each Observer node on lou-20 or later keeps a sealed "alive" message on the command
   server (`mcc/alive/<KEY>`, soon after it connects and then about every 15 minutes; `set
   alive.interval <5-1440>` changes that) that only its owner's key opens.
   While the key is unlocked the page reads them all and adds the nodes that are yours, wherever
@@ -103,17 +103,17 @@ mcc3; mccontrol-spec's wire format has the bytes):
   names that county as its own region home (from its alive) its own sealed command, in random
   order, 10-90 s apart (5-30 min for a restart). A command that transmits, and the mesh road,
   go to one node only. A node's region home appears only in that node's details.
-- **The mesh road is sealed too.** Through your companion a lou-20 node gets a sealed request
+- **The mesh road is sealed too.** Through your companion a node on lou-20 or later gets a sealed request
   and answers sealed to you; the companion that carries it cannot read either.
 - **The old scheme stays for lou-19 and older.** A node whose alive opened, or whose version is
   lou-20 or later, gets mcc3; any other gets the per-node IATA scheme it has always spoken, on
   the IATA code stored for it (the node form asks for it only on such a node). The old
   discovery runs only in the IATA codes of your own old nodes. A lou-19 node takes `ota update`
-  over the old scheme, comes back on lou-20, and moves to mcc3 by itself at its first alive.
+  over the old scheme, comes back on lou-20 or later, and moves to mcc3 by itself at its first alive.
   lou-21 removes the old scheme; the page drops it after that.
-- **The settings have new names.** On lou-20 the node's settings are `cmd` (`set cmd on`,
+- **The settings have new names.** From lou-20 the node's settings are `cmd` (`set cmd on`,
   `set cmd.pubkey`, `get cmd`), and the old `mqtt.cmd` names are gone there. The stored settings
-  carry over. Setup's "Put the key on a node" types the lou-20 lines and names the older ones.
+  carry over. Setup's "Put the key on a node" types the lines for lou-20 and later and names the older ones.
   A lou-18 node set with `set mqtt.cmd on <host>` needs `set cmd on <host>` (or the bare
   `set cmd on`) once more after the upgrade.
 - **New commands and limits.** `get sensors` and `get relay` are in the command list;
@@ -142,7 +142,7 @@ contacts and on Beacon for candidates and check one with a signed `ver`. Send to
 relay or through your companion. Help's "meshonly" topic has the steps.
 
 A stock MeshCore repeater on an nRF52 board can be brought there without a cable: `start ota`
-from an admin login in the MeshCore app, the lou-20 `.zip` over Bluetooth, then the key from the
+from an admin login in the MeshCore app, the `.zip` of lou-20 or later over Bluetooth, then the key from the
 same login (`set cmd.pubkey`, `set cmd on`). Done this way on a RAK 4631 on a roof, 2026-11-25.
 
 ## Through a relay
