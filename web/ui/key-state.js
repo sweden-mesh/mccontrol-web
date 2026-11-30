@@ -33,7 +33,7 @@ export function onKeyState(fn) {
   return () => listeners.delete(fn);
 }
 
-// "4AC61A7F…09E2": enough of the public key to recognise it, short enough for a phone header.
+// "A1B2C3D4…09E2": enough of the public key to recognise it, short enough for a phone header.
 export function shortKey(hex) {
   if (!hex) return '';
   const up = String(hex).toUpperCase();

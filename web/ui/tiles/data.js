@@ -38,7 +38,7 @@ export function byAttention(rows, lang = 'sv') {
 }
 
 // What the owner's node names share at the start, up to and including a '-', '_' or ' ' (e.g.
-// 'SE-JKG-' for SE-JKG-Ekbacken and SE-JKG-Torpa), so a narrow column can show the part that
+// 'SE-JKG-' for SE-JKG-Ekbacken and SE-JKG-Ridge), so a narrow column can show the part that
 // tells them apart. '' for fewer than two names or nothing shared.
 export function sharedPrefix(names) {
   const list = names.filter(Boolean);

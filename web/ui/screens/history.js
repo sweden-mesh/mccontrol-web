@@ -39,7 +39,7 @@ export function toCsv(events, names = {}) {
   return `${CSV_COLUMNS.join(',')}\r\n${rows.join('\r\n')}\r\n`;
 }
 
-// "through Gisebo, flooded, 5.5 dB": which relay, the route asked for, and how well it heard the answer.
+// "through Meadow, flooded, 5.5 dB": which relay, the route asked for, and how well it heard the answer.
 export function relayMark(ctx, e, names = {}) {
   const r = e.relay || {};
   return ctx.t('road.overRelay', { relay: names[r.node] || r.node || '?', route: r.route ? ctx.t(`road.routeShort.${r.route}`) : '?' })

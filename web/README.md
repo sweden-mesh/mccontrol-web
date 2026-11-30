@@ -183,7 +183,7 @@ board keeps its own `theme`.
 ## The board, the modals and the keys
 
 The board is the page and is never navigated away from (W-20c). Everything else is a modal in front
-of it (W-20d). The hash names the open modal: `#node/4AC61A7F`, `#setup/key`, `#help/codes`; an empty
+of it (W-20d). The hash names the open modal: `#node/A1B2C3D4`, `#setup/key`, `#help/codes`; an empty
 hash is the board alone. Back closes a modal; closing one walks back to the board.
 
 ### The unlock gate (W-28b)

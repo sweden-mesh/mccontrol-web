@@ -15,7 +15,7 @@
 //   const jobs = createJobs({ ring, stores, rules, brokers, results, configOf });   // results: lib/data/results.json
 //   `hopHandle(relayDevice)` (optional, may be async): the handle of the key that relay is on when
 //   it is not this ring's, else null; only a key replacement under way gives one (rekey.js).
-//   await jobs.send({ command, nodes: ['4AC61A7F'] | group: 'canary' | area: 'se-jkp', road, onProgress, signal })
+//   await jobs.send({ command, nodes: ['A1B2C3D4'] | group: 'canary' | area: 'se-jkp', road, onProgress, signal })
 //
 // `road` (W-16) is 'mqtt' (the default), 'mesh', 'relay' or 'auto' (road.js): the mesh goes through the
 // companion `companion()` returns (lib/mesh/companion.js), one node at a time, and an outcome

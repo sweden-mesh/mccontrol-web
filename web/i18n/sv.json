@@ -51,7 +51,7 @@
   "stats.title": "Statistik",
   "stats.intro": "Trafik, batteri och drifttid från Beacon, som läser Observer-flödet. Inget skickas till nätet.",
   "stats.nodeLabel": "Nodens id",
-  "stats.nodeHint": "De första 8 tecknen i nodens publika nyckel, till exempel 4AC61A7F.",
+  "stats.nodeHint": "De första 8 tecknen i nodens publika nyckel, till exempel A1B2C3D4.",
   "stats.show": "Visa",
   "stats.badId": "Skriv 8 till 64 tecken, 0-9 och A-F.",
   "stats.statusTitle": "Senaste status",

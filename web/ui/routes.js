@@ -1,5 +1,5 @@
 // What the address names (W-20c, W-20d). The board is the page and is never navigated away from;
-// a hash names a modal in front of it: "#node/4AC61A7F", "#setup/key", "#help/codes". An empty
+// a hash names a modal in front of it: "#node/A1B2C3D4", "#setup/key", "#help/codes". An empty
 // hash (or "#") is the board alone. No DOM here, so the tests can run it.
 //
 // The old screens had routes ("#/nodes", "#/node/<id>", "#/key"...). Links to them, bookmarks and

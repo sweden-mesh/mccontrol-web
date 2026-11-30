@@ -1,4 +1,4 @@
-// NODE (W-20c, W-20j): the selected node, named on the tile's border ("GISEBO 4AC61A7F"), with
+// NODE (W-20c, W-20j): the selected node, named on the tile's border ("MEADOW A1B2C3D4"), with
 // its facts, sparklines, log and the command line at the bottom (node-view.js). Not on the board
 // on a phone: there selecting a node opens the "node" modal (nodeModal below), the same view full
 // screen with the command line pinned to the bottom.

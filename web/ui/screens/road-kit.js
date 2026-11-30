@@ -155,7 +155,7 @@ export function relayPicker(ctx, svc, { onChange = () => {} } = {}) {
     offered: () => list.length > 0,
     why() { const w = device ? noRelayWhy(svc.rules, all, device) : null; return w ? t(`road.relayNone.${w.code.slice(5)}`, w.vars) : ''; },
     choice,
-    // "Gisebo, direct neighbour (no hops)", or '' while nothing is chosen.
+    // "Meadow, direct neighbour (no hops)", or '' while nothing is chosen.
     words() { const c = current(); return c && routeSel.value ? t('road.relayBrief', { relay: nameOf(c.device), route: routeWords(c, routeSel.value) }) : ''; },
     // A zero-hop send through a relay that has not been checked to hear the node is a guess.
     unchecked() { const c = current(); return Boolean(c && routeSel.value === 'neighbour' && c.hears !== true); },

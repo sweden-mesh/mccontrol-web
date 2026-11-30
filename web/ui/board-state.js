@@ -1,6 +1,6 @@
 // What the board's tiles share (W-20c): the selected node and the tagged nodes. One store for the
 // page, no DOM, so a tile can follow another without knowing it exists. Node ids are the
-// 8-hex control ids the stores use ("4AC61A7F").
+// 8-hex control ids the stores use ("A1B2C3D4").
 //
 //   selected()          the selected node's id, or null
 //   setSelected(id)     select a node (null for none), remembered across visits; the board's

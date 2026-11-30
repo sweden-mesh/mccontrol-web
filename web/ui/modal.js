@@ -1,6 +1,6 @@
 // The modal frame (W-20d): everything that is not the board opens in front of it, in one native
 // <dialog> opened with showModal(). The browser gives focus, the inert page, Esc and the back
-// gesture; nothing here traps focus or listens for Esc. Each modal has a hash ("#node/4AC61A7F",
+// gesture; nothing here traps focus or listens for Esc. Each modal has a hash ("#node/A1B2C3D4",
 // "#setup/key"), so a link opens it and the browser's Back closes it. On a phone the dialog is a
 // full-screen sheet (styles/app.css).
 //

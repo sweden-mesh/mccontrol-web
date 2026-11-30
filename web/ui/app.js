@@ -5,7 +5,7 @@
 // The shared ctx, given to every tile (ui/board.js adds tile, board, keys, narrow) and every
 // modal (ui/modal.js adds route, args, signal, close):
 //   t(key, vars)    the strings of the current language;  lang  'sv' | 'en'
-//   navigate(hash)  go somewhere: '#node/4AC61A7F', '' for the board; old '#/route' forms work
+//   navigate(hash)  go somewhere: '#node/A1B2C3D4', '' for the board; old '#/route' forms work
 //   notify(text, { kind: 'info'|'warning'|'error', actions: [{label, run}] }), announce(text)
 //   key             { state(), on(fn) }: { status: 'none'|'locked'|'unlocked', publicKeyHex }
 //                   (the keyring itself, the handle and holds: screens/key-session.js)

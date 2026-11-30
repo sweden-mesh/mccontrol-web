@@ -39,7 +39,7 @@ const SPECS = [
   ['DEMO-Ekbacken', 57.987, 14.951, 4050, 0.3, OBSERVER, 'wifi'],
   ['DEMO-Granbo', 58.014, 14.862, 3990, 0.4, MESH_ONLY, 'mesh'],
   ['DEMO-Sjöudden', 57.948, 15.021, 4110, 0.1, OBSERVER, 'wifi'],
-  ['DEMO-Torpa', 57.884, 14.985, 3720, 31, OBSERVER, 'offline'],
+  ['DEMO-Tallbacken', 57.884, 14.985, 3720, 31, OBSERVER, 'offline'],
   ['DEMO-Lövåsen', 57.921, 14.782, 4020, 0.6, OLDER, 'old'],
   ['DEMO-Hagen', 58.002, 15.043, null, null, '', 'never'],
 ];
@@ -121,7 +121,7 @@ export function demoHistory(world) {
   add('DEMO-Rosenlund', 51, 'get af', 0, '2.0');
   add('DEMO-Ekbacken', 49, 'set radio 869.618,62.5,8,5', 14, null);              // the deny list: the radio stays the cable's
   add('DEMO-Sjöudden', 30, 'get radio', 17, null);                                 // more than ten commands that hour
-  add('DEMO-Torpa', 29, 'ver', null, null);                                        // silence: it had gone offline
+  add('DEMO-Tallbacken', 29, 'ver', null, null);                                        // silence: it had gone offline
   add('DEMO-Granbo', 26, 'ver', 0, by('DEMO-Granbo').fw, { road: 'mesh', note: 'through DEMO-Kvarnberget' });
   add('DEMO-Lövåsen', 20, 'ver', 0, by('DEMO-Lövåsen').fw);
   add('DEMO-Vattentornet', 6, 'get autoreply', 0, 'on');
