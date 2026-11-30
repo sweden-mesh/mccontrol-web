@@ -110,7 +110,7 @@ mcc3; mccontrol-spec's wire format has the bytes):
   the IATA code stored for it (the node form asks for it only on such a node). The old
   discovery runs only in the IATA codes of your own old nodes. A lou-19 node takes `ota update`
   over the old scheme, comes back on lou-20 or later, and moves to mcc3 by itself at its first alive.
-  lou-21 removes the old scheme; the page drops it after that.
+  lou-21 removed the old scheme; the page keeps it only for lou-20 and older nodes.
 - **The settings have new names.** From lou-20 the node's settings are `cmd` (`set cmd on`,
   `set cmd.pubkey`, `get cmd`), and the old `mqtt.cmd` names are gone there. The stored settings
   carry over. Setup's "Put the key on a node" types the lines for lou-20 and later and names the older ones.
