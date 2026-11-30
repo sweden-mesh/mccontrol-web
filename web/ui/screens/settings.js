@@ -10,6 +10,11 @@ import {
 } from './settings-store.js';
 import { companionControl } from './road-kit.js';
 import { meshFindBlock } from './mesh-find.js';
+import { confirm } from './node-kit.js';
+import { services } from './node-services.js';
+import { keyStatus } from './key-session.js';
+import { bookSync } from '../book.js';
+import { isDemo } from '../demo/mode.js';
 import { loadAll } from '../../lib/data/load.js';
 
 export const route = 'settings';
@@ -68,6 +73,44 @@ function brokersBlock(ctx) {
     h('p', {}, h('a', { href: '#help/ownregion' }, t('settings.brokersHelp'))));
 }
 
+// The owner's node book (W-42): on by default, per key (its meta, not this browser's settings).
+// Off asks first, then clears the server's copy and stops reading and writing.
+function bookBlock(ctx) {
+  const { t } = ctx;
+  const id = 'book-on';
+  const box = h('input', { type: 'checkbox', id, 'aria-describedby': 'book-status' });
+  const status = h('p', { class: 'hint-line', id: 'book-status', role: 'status' });
+  const owner = keyStatus().publicKeyHex;
+  if (isDemo() || !owner) {
+    box.disabled = true;
+    status.textContent = t(isDemo() ? 'book.demo' : 'book.noKey');
+  } else {
+    services(owner).then(async (svc) => { box.checked = await svc.stores.book.enabled(); }).catch(() => {});
+    box.addEventListener('change', async () => {
+      const on = box.checked;
+      const sync = bookSync();
+      try {
+        if (on) {
+          if (sync) await sync.turnOn(); else await (await services(owner)).stores.book.setEnabled(true);
+          status.textContent = t('book.turnedOn');
+          return;
+        }
+        const ok = await confirm(ctx, { title: t('book.offTitle'), lines: [t('book.offBody')], confirmLabel: t('book.offButton'), danger: true });
+        if (!ok) { box.checked = true; return; }
+        if (!sync) throw new Error(t('book.locked'));
+        await sync.turnOff();
+        status.textContent = t('book.turnedOff');
+      } catch (err) {
+        box.checked = !on;
+        status.textContent = t('book.failed', { reason: err?.message || String(err) });
+      }
+    });
+  }
+  return block('book-title', t('book.title'), h('p', {}, t('book.body')),
+    h('div', { class: 'field' }, h('label', { for: id }, box, ' ', t('book.switch'))), status,
+    h('p', {}, h('a', { href: '#help/book' }, t('book.help'))));
+}
+
 const tabSection = (id, title, ...children) => h('section', { 'aria-labelledby': id, class: 'scr key-screen' },
   h('h2', { id }, title), ...children);
 
@@ -78,6 +121,7 @@ export function renderConnections(ctx) {
   const { t } = ctx;
   return tabSection('connections-title', t('setup.tab.connections'),
     brokersBlock(ctx),
+    bookBlock(ctx),
     block('companion-title', t('companion.title'), h('p', {}, t('companion.lede')),
       companionControl(ctx),
       h('p', {}, h('a', { href: '#help/mesh' }, t('road.help')))),

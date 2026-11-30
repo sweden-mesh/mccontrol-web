@@ -94,6 +94,8 @@ let planeReady = null;
 let givePlane = null;
 const plane = () => (planeReady ||= new Promise((ok) => { givePlane = ok; }));
 export function provideDemoPlane(p) { plane(); givePlane(p); }
+// The plane once it is there (the demo smoke reads what its broker was sent).
+export const demoPlaneReady = () => plane();
 
 export class DemoSocket {
   #inner = null;

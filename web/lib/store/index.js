@@ -12,7 +12,12 @@
 //                  fetched } | null, observerId,
 //                  heard { at, atRead, by, byName, snr, hops, batteryMv, boot, sequence, uptime,
 //                  version, name } | absent: a node without Wi-Fi, from its newest announce that
-//                  one of the owner's Observer nodes caught (lou-21; jobs.js discoverAlive)
+//                  one of the owner's Observer nodes caught (lou-21; jobs.js discoverAlive),
+//                  relayChoice { relay (8 hex), route } | absent, relayHears { relay: { hears, snr, at } },
+//                  relayPaths { relay: { pathLen, path, at, fails?, next? } }, relayPathsGone { relay: t }
+//                  (a path dropped here, Unix seconds, so the book does not bring it back),
+//                  bookAt { name, ver, meshOnly, relayChoice: Unix seconds } (W-42): when each
+//                  field the book carries last changed here, or the stamp it came with from the book
 //   group          id = name (one word, lower case); members [node]
 //   set            id = name; steps [command]; an empty list is a removed set (the shipped one too)
 //   history event  id = time-sortable and random, never reused; append-only: an event is written
@@ -21,11 +26,20 @@
 //                  verified: true | false | null, note, road: 'mqtt' | 'mesh' | 'relay', advice: [word],
 //                  tookMs | null (from sending to the answer or to giving up; null on older events) }. Silence is code
 //                  null with no reply. An event from before the mesh road (W-16) went over MQTT.
-//   meta           id = a name ('lastVisit', 'releases'); value
+//   meta           id = a name ('lastVisit', 'releases'); value. The owner's node book (W-42):
+//                  'book.state' { doc (the last merge, with the owner's adds and removals since),
+//                  lastCounter, lastSync, lastWrite (Unix seconds), dirty }, 'book.enabled' (absent: on),
+//                  'book.notice' (the first-use notice was shown)
 //
 //   const stores = openStores(db, publicKeyHex, { defaultSets });
 import { STORES } from './db.js';
 import { ADVICE } from '../jobs/silence.js';
+import { empty as emptyBook, listed } from '../protocol/book.js';
+
+// A device's fields the owner's book carries as [value, t], stamped in `bookAt` when they change.
+export const BOOK_FIELDS = Object.freeze(['name', 'ver', 'meshOnly', 'relayChoice']);
+const BOOK_STATE = 'book.state';
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 export const SCHEMA = 1;
 export const SET_STEPS = 6;
@@ -75,6 +89,10 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
   if (!KEY.test(String(owner || '').toUpperCase())) throw new Error('the stores belong to a key: its 64-hex public key');
   const me = owner.toUpperCase();
   const iso = () => new Date(now()).toISOString();
+  const secs = () => Math.floor(now() / 1000);
+  // The book (lib/book/sync.js) is told of each change it carries; a change taken from the book is not.
+  const bookListeners = new Set();
+  const bookChanged = () => { for (const fn of bookListeners) { try { fn(); } catch { /* a listener's problem */ } } };
   const stamp = (record, existing) => {
     const at = iso();
     return { ...record, owner: me, created: existing?.created || record.created || at, updated: at };
@@ -88,7 +106,8 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
     },
     get: (node) => db.get('devices', me, String(node || '').toUpperCase()),
 
-    async add({ node, key = null, name = '', region, notes = '' }) {
+    // `bookAt`: the stamps of a node taken from the book; otherwise a name is stamped now.
+    async add({ node, key = null, name = '', region, notes = '', bookAt = null }) {
       const whole = String(key || (String(node).length === 64 ? node : '') || '').toUpperCase() || null;
       const id = String(node || '').toUpperCase().slice(0, 8);
       if (!NODE.test(id)) throw new Error('A node is named by the first 8 hex characters of its public key.');
@@ -106,12 +125,15 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
       const record = stamp({
         id, node: id, key: whole, name: clean, region: r, notes: String(notes || '').trim(), ver: null,
         lastSent: null, lastHeard: null, lastResult: null, reads: {}, fleet: null, observerId: null,
+        bookAt: bookAt || (clean ? { name: secs() } : {}),
       });
       await db.put('devices', record);
+      if (!bookAt && whole) bookChanged();
       return record;
     },
 
-    async update(node, changes) {
+    // `fromBook`: the change comes from the book, with its stamps ({ field: t }); it is not written back.
+    async update(node, changes, { fromBook = null } = {}) {
       const existing = await devices.get(node);
       if (!existing) throw new Error('No such node.');
       const next = { ...existing, ...changes, id: existing.id, node: existing.node };
@@ -126,8 +148,23 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
           throw new Error(`A node named ${next.name} already exists.`);
         }
       }
+      let carried = false;
+      const at = { ...(existing.bookAt || {}) };
+      for (const f of BOOK_FIELDS) {
+        if (!(f in changes) || same(next[f], existing[f])) continue;
+        at[f] = fromBook?.[f] ?? secs();
+        carried = true;
+      }
+      if (carried) next.bookAt = at;
+      if ('relayPaths' in changes && !fromBook) {   // a path dropped here stays dropped when the book has it
+        const gone = { ...(existing.relayPathsGone || {}) };
+        for (const r of Object.keys(existing.relayPaths || {})) if (!next.relayPaths?.[r]) gone[r] = secs();
+        for (const r of Object.keys(next.relayPaths || {})) delete gone[r];
+        next.relayPathsGone = gone;
+      }
       const record = stamp(next, existing);
       await db.put('devices', record);
+      if (!fromBook && existing.key && (carried || ['relayHears', 'relayPaths'].some((f) => f in changes && !same(next[f], existing[f])))) bookChanged();
       return record;
     },
 
@@ -333,7 +370,50 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
     },
   });
 
-  return Object.freeze({ owner: me, devices, groups, sets, history, meta, stores: STORES });
+  // -- the owner's node book (W-42) --------------------------------------------------------------
+  // What this browser keeps of it: the last merge with the owner's adds and removals since, and
+  // whether it is on. The sync itself is lib/book/sync.js.
+
+  const entryOf = (state, key) => {
+    const k = String(key || '').toUpperCase();
+    if (!KEY.test(k)) throw new Error('A public key is 64 hex characters.');
+    state.doc.nodes[k] ||= { added: null, removed: null, f: {} };
+    return state.doc.nodes[k];
+  };
+  const book = Object.freeze({
+    async state() {
+      const kept = (await meta.get(BOOK_STATE)) || {};
+      return { lastCounter: 0, lastSync: 0, lastWrite: 0, dirty: false, ...kept, doc: kept.doc || emptyBook() };
+    },
+    save: (state) => meta.set(BOOK_STATE, state),
+    async enabled() { return (await meta.get('book.enabled')) !== false; },
+    setEnabled: (on) => meta.set('book.enabled', Boolean(on)),
+    // The owner added the node with this whole key (by key, or adopting a found node): listed again
+    // even after a removal. In the same second as a removal, the later act wins (added = removed + 1).
+    async added(key, t = secs()) {
+      const state = await book.state();
+      const e = entryOf(state, key);
+      e.added = Math.max(e.added || 0, t, (e.removed || 0) + 1);
+      await book.save(state);
+      bookChanged();
+    },
+    // The owner removed it: it stays out, heard again or not, until the owner adds it back.
+    async removed(key, t = secs()) {
+      const state = await book.state();
+      const e = entryOf(state, key);
+      e.removed = Math.max(e.removed || 0, t, (e.added || 0) + 1);
+      await book.save(state);
+      bookChanged();
+    },
+    // The ids (8 hex) of the nodes the owner removed: discovery and adopt leave them out.
+    async removedNodes() {
+      const { doc } = await book.state();
+      return new Set(Object.entries(doc.nodes).filter(([, e]) => !listed(e)).map(([k]) => k.slice(0, 8)));
+    },
+    on(fn) { bookListeners.add(fn); return () => bookListeners.delete(fn); },
+  });
+
+  return Object.freeze({ owner: me, devices, groups, sets, history, meta, book, stores: STORES });
 }
 
 // What an event says: 'ok', 'refused', 'silent' (no answer), 'forged' (a bad signature), or
