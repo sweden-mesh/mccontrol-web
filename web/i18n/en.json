@@ -281,7 +281,7 @@
   "send.why.denied": "the node would refuse it: {detail}",
   "send.why.broadcastTransmit": "a command that transmits goes to one node at a time, never to each node of a county",
   "send.why.noTarget": "choose a node",
-  "send.why.noRegion": "{name} runs lou-19 or older and no IATA code is known for it yet: read its status from Beacon, or update it to lou-20",
+  "send.why.noRegion": "{name} runs lou-19 or older and no IATA code is known for it yet: read its status from Beacon, or update it to lou-21",
   "send.why.oldAscii": "{name} runs {version}, which takes plain ASCII only; letters such as åäö need lou-17",
   "send.why.needsArg": "this set needs a value",
   "send.why.locked": "the key is locked",

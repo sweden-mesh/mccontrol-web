@@ -281,7 +281,7 @@
   "send.why.denied": "noden skulle neka det: {detail}",
   "send.why.broadcastTransmit": "ett kommando som sänder i luften går till en nod i taget, aldrig till varje nod i ett län",
   "send.why.noTarget": "välj en nod",
-  "send.why.noRegion": "{name} kör lou-19 eller äldre och ingen IATA-kod är känd för den än: läs dess status från Beacon, eller uppdatera den till lou-20",
+  "send.why.noRegion": "{name} kör lou-19 eller äldre och ingen IATA-kod är känd för den än: läs dess status från Beacon, eller uppdatera den till lou-21",
   "send.why.oldAscii": "{name} kör {version}, som bara tar ren ASCII; tecken som åäö kräver lou-17",
   "send.why.needsArg": "den här uppsättningen behöver ett värde",
   "send.why.locked": "nyckeln är låst",
