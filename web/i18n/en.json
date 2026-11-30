@@ -854,6 +854,8 @@
   "palette.cmd.get announce.critical": "Read the battery level, in mV, under which a node without Wi-Fi tries to report only once.",
   "palette.cmd.set announce.low": "Under this battery level (mV) a node without Wi-Fi reports less often; 0 = never. From lou-21.",
   "palette.cmd.set announce.critical": "Under this battery level (mV) a node without Wi-Fi tries to report only once; 0 = never. From lou-21.",
+  "palette.cmd.advert": "Send the node\u2019s advert as a flood: every repeater in range sends it on. One remote advert per 30 minutes (lou-21).",
+  "palette.cmd.advert.zerohop": "Send the node\u2019s advert to its neighbours only, no hops. Shares the one remote advert per 30 minutes (lou-21).",
   "palette.cmd.get sensors": "Read the battery, the temperature and any sensors on the node.",
   "palette.cmd.get name": "Read the node's name.",
   "palette.cmd.get autoreply": "Read the auto-reply settings.",

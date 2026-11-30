@@ -854,6 +854,8 @@
   "palette.cmd.get announce.critical": "Läs batterinivån, i mV, under vilken en nod utan Wi-Fi bara försöker rapportera en gång.",
   "palette.cmd.set announce.low": "Under denna batterinivå (mV) rapporterar en nod utan Wi-Fi mer sällan; 0 = aldrig. Från lou-21.",
   "palette.cmd.set announce.critical": "Under denna batterinivå (mV) försöker en nod utan Wi-Fi bara rapportera en gång; 0 = aldrig. Från lou-21.",
+  "palette.cmd.advert": "Skicka nodens advert som flood: varje repeater inom räckhåll skickar den vidare. En advert på distans per 30 minuter (lou-21).",
+  "palette.cmd.advert.zerohop": "Skicka nodens advert bara till grannarna, utan hopp. Delar på en advert på distans per 30 minuter (lou-21).",
   "palette.cmd.get sensors": "Läs batteri, temperatur och eventuella sensorer på noden.",
   "palette.cmd.get name": "Läs nodens namn.",
   "palette.cmd.get autoreply": "Läs autosvarets inställningar.",

@@ -53,7 +53,7 @@ const READS = {
 };
 
 export const KNOWN = Object.freeze([...Object.keys(READS), 'get', 'set', 'set name', 'region put', 'region allowf', 'region denyf', 'region remove',
-  'region default', 'region home', 'powersaving', 'gps', 'reboot', 'clkreboot', 'ota update', 'trigger test', 'trigger private', 'neighbor.remove']);
+  'region default', 'region home', 'powersaving', 'gps', 'reboot', 'clkreboot', 'ota update', 'trigger test', 'trigger private', 'neighbor.remove', 'advert', 'advert.zerohop']);
 
 export function answer(state, command, ctx) {
   const text = String(command || '').trim().replace(/\s+/g, ' ');
@@ -79,6 +79,13 @@ export function answer(state, command, ctx) {
   }
   if (text === 'reboot' || text === 'clkreboot') { state.rebootUntil = ctx.now + 20000; return ok('OK - rebooting'); }
   if (verb === 'ota' && name === 'update') return ok(`${state.version} is the newest for this board`);
+  // lou-21: the node's own advert, one remote advert per 30 minutes (rate-limited, 17, above it).
+  if (text === 'advert' || text === 'advert.zerohop') {
+    const wait = (state.advertAt ?? -Infinity) + 1800000 - ctx.now;
+    if (wait > 0) return { code: 17, reply: `Err - one remote advert per 30 minutes: the next in ${Math.ceil(wait / 60000)} min` };
+    state.advertAt = ctx.now;
+    return ok(text === 'advert' ? 'OK - Advert sent' : 'OK - zerohop advert sent');
+  }
   // The plane does not let a remote command transmit: these never reach here from MQTT, and are
   // answered for the roads that admit them.
   if (verb === 'trigger') return ok('OK');

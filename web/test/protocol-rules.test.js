@@ -95,3 +95,12 @@ test('a setting with a value arrives with its name: set announce.low 3600 from l
   assert.equal(rules.admits(lou20, 'get relay'), true);
   assert.equal(rules.admits(lou20, 'get relay.guest'), false);
 });
+
+test('advert and advert.zerohop travel from lou-21, exactly (L21-I8)', () => {
+  const lou20 = 'esp32s3-v1.18.0-lou-20-arrc-observer-1a2b3c4d', lou21 = 'esp32s3-v1.18.0-lou-21-arrc-observer-1a2b3c4d';
+  for (const c of ['advert', 'advert.zerohop']) {
+    assert.equal(rules.admits(lou20, c), false, c);
+    assert.equal(rules.admits(lou21, c), true, c);
+  }
+  assert.equal(rules.admits(lou21, 'advert now'), false);
+});
