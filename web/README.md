@@ -107,7 +107,7 @@ for this origin only (`test/shell-deploy.test.js` keeps the two in step):
 
 ```
 default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self';
-connect-src 'self' wss: ws: https://beacon.meshcoresverige.se https://beacon.meshcore-jkp.se https://api.github.com https://tiles.openfreemap.org; manifest-src 'self';
+connect-src 'self' wss: ws: https://beacon.meshcoresverige.se https://beacon.meshcore-jkp.se https://api.github.com https://tiles.openfreemap.org https://meshcoresverige.se; manifest-src 'self';
 worker-src 'self';
 base-uri 'none'; form-action 'none'; object-src 'none'; require-trusted-types-for 'script'; trusted-types mccontrol-sw mccontrol-map
 ```
@@ -128,6 +128,8 @@ What it means for code:
   release list (`lib/jobs/releases.json`). No fonts, images, analytics or scripts from
   elsewhere. A new origin is a CSP change and a security-review item, not a code change.
 - A `<meta>` CSP cannot carry `frame-ancestors`; `_headers` does.
+- W-40 added `https://meshcoresverige.se`, for one file only: the national site's node rule set
+  (`/data/node-rules.json`) that "Verify settings" reads (`lib/jobs/verify.js`). Nothing about a node is sent there.
 - W-29d widened it for the standard layout's map, and only for that: `https://tiles.openfreemap.org`
   in `connect-src` (the regional template's basemap: styles, vector tiles, fonts and sprites, all
   fetched by MapLibre; `ui/standard/basemap.json`) and the Trusted Types policy `mccontrol-map`
@@ -505,6 +507,29 @@ control plane, version or whole key unknown: never sent anything). Rules the flo
 Three things differ from the terminal tool on purpose (the header of `lib/jobs/rekey.js` says why): an offer
 counts only on the node's own `OK`; any answer that opens under the new key is proof, a refusal too; and a
 node that was offered the key can be proved again without a second offer while its hour runs.
+
+## Verify settings (W-40)
+
+A node's Settings tab (standard layout) and its details (retro, `#nodeinfo/<id>`) have "Verify settings"
+(`ui/screens/verify.js`, rules in `lib/jobs/verify.js`): choose the node's county (kept on the node's record
+as `verifyCounty`; the start is the county of its region home), **Read the settings** (8 reads over MQTT:
+`get radio`, `get path.hash.mode`, `region list allowed`, `region home`, `region default`,
+`get flood.max.unscoped`, `get name`, `get mqtt.iata`), and see per setting what was found, what is
+expected and the verdict: right, fault (red, ticked for Mend), advice (amber, not ticked), no answer, or
+not on this version. MQTT only, for a node on the sealed plane with Wi-Fi (operator 2026-11-30).
+
+- **The rules** come from the national site: `https://meshcoresverige.se/data/node-rules.json`
+  (`lib/jobs/node-rules-source.json`), made by meshcoresverige's `scripts/node-rules.mjs` from its county files.
+  Its format (`format: 1`) is described at the top of that script. Fetched once a day and kept in
+  localStorage (`mccontrol.nodeRules`); when the site cannot be read the kept copy is used and said to be old.
+  `test/node-rules-sample.json` pins a copy for the tests; the demo answers with the same (`lib/demo/node-rules.js`).
+- **Mend** writes what is ticked: path hash mode 2, the missing regions (`region put`, `region allowf *`),
+  the home region, `region default se`, `set flood.max.unscoped 16` and the name (the owner may edit the
+  suggestion). The radio and the Observer's map code are shown but never mended. The commands are shown in
+  one confirmation, sent one at a time over MQTT, the first that fails stops the rest, and the settings are
+  read again. The deny list is unchanged.
+
+`test/jobs-verify.test.js` covers the rule set's loading, the firmware's answers, every verdict and the mend's order.
 
 ## A node's first key over an admin login (W-45)
 

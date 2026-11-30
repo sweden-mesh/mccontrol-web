@@ -16,7 +16,7 @@ export function newState(world, n) {
     name: n.name, version: n.fw, boot: 40 + n.i, started: null, rebootUntil: 0,
     settings: {
       radio: '869.618,62.5,8,8', repeat: 'on', 'flood.max': '64', 'flood.max.unscoped': '16', txdelay: '0.5', 'direct.txdelay': '0.2',
-      rxdelay: '0', af: '1.0', cad: 'on', 'int.thresh': '14', 'path.hash.mode': '2', 'loop.detect': 'on', 'multi.acks': '0',
+      rxdelay: '0', af: '1.0', cad: 'on', 'int.thresh': '14', 'path.hash.mode': n.i === 2 ? '0' : '2', 'loop.detect': 'on', 'multi.acks': '0',
       autoreply: 'on', 'autoreply.mode': 'channel', 'autoreply.hops': '2', 'autoreply.direct.flood': 'off', 'autoreply.private': 'off',
       'autoreply.region': DEMO_REGION, 'autoreply.slot': '1', 'autoreply.slots': '4', 'autoreply.window': '300', 'autoreply.national': 'auto',
       'mqtt.status': 'on', 'mqtt.packets': 'on', 'mqtt.raw': 'off', 'mqtt.neighbors': 'on', 'mqtt.iata': 'JKG', 'mqtt.interval': '300',
@@ -50,6 +50,10 @@ const READS = {
   'ota check': (s) => `${s.version} is the newest for this board`,
   'clear stats': (s) => { s.stats = { rx: 0, tx: 0, floods: 0, direct: 0 }; return 'OK'; },
   'region save': () => 'OK',
+  // the firmware's own words for these three (CommonCLI.cpp), which "Verify settings" reads (W-40)
+  'region home': (s) => ` home is ${s.regions.home || '*'}`,
+  'region default': (s) => ` default scope is ${s.regions.default || '<null>'}`,
+  'region list allowed': (s) => s.regions.list.join(','),
 };
 
 export const KNOWN = Object.freeze([...Object.keys(READS), 'get', 'set', 'set name', 'region put', 'region allowf', 'region denyf', 'region remove',

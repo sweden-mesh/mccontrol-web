@@ -73,6 +73,64 @@ export async function leftBehind(page) {
   }, SHARED);
 }
 
+const until = async (page, fn, arg, ms = 20000) => page.waitForFunction(fn, { timeout: ms, polling: 100 }, arg).then(() => true, () => false);
+const dlgText = () => document.querySelector('dialog[open]')?.innerText || '';
+
+// W-45: "Give a node its first key" against the demo's companion: DEMO-Ödetorp, admin password demo-admin.
+async function firstKeyWalk(page, shot) {
+  const problems = [];
+  await page.evaluate(() => { location.hash = '#firstkey'; });
+  if (!await until(page, () => document.querySelector('dialog[open] .firstkey select option'))) return ['first key: no node picker'];
+  await page.type('dialog[open] .firstkey input[type="password"]', 'demo-admin');
+  const press = async (label) => page.evaluate((re) => {
+    const b = [...document.querySelectorAll('dialog[open] .firstkey button')].find((x) => new RegExp(re).test(x.textContent) && !x.hidden && !x.disabled);
+    b?.click();
+    return Boolean(b);
+  }, label);
+  const steps = [['^(Log in|Logga in)$', /Put the key|Lägg nyckeln/], ['^(Put the key|Lägg nyckeln)', /Switch the command|Slå på/],
+    ['^(Switch the command|Slå på)', /Restart the node|Starta om noden/], ['^(Restart the node|Starta om noden)$', /Done|Klart/]];
+  for (const [label, next] of steps) {
+    if (!await press(label)) { problems.push(`first key: no button ${label}`); break; }
+    if (!await until(page, (re) => new RegExp(re).test(document.querySelector('dialog[open]')?.innerText || ''), next.source)) { problems.push(`first key: never reached ${next}`); break; }
+  }
+  if (await page.evaluate(() => document.querySelector('dialog[open] input[type="password"]')?.value)) problems.push('first key: the password is still in the field');
+  if (!/Ses vid masten/.test(await page.evaluate(dlgText))) problems.push('first key: the chat message taken from the queue is not shown');
+  if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) problems.push('first key: the page scrolls sideways');
+  await page.screenshot({ path: shot, fullPage: true });
+  return problems;
+}
+
+// W-40: "Verify settings" on DEMO-Rosenlund (path hash mode 0): read, the fault ticked, Mend, read back.
+async function verifyWalk(page, shot) {
+  const problems = [];
+  const node = await page.evaluate(async () => {
+    const { services } = await import('./ui/screens/node-services.js');
+    const { currentHandle } = await import('./ui/screens/key-session.js');
+    const svc = await services(currentHandle().publicKeyHex);
+    return (await svc.stores.devices.list()).find((d) => d.name === 'DEMO-Rosenlund')?.node;
+  });
+  await page.evaluate((n) => { location.hash = `#nodeinfo/${n}`; }, node);
+  if (!await until(page, () => document.querySelector('dialog[open] .verify select')?.value === '06')) return ['verify: the county is not Jönköping from the region home'];
+  await page.click('dialog[open] .verify .row .button');
+  if (!await until(page, () => document.querySelector('dialog[open] .verify-table'), null, 40000)) return ['verify: no report'];
+  const rows = await page.evaluate(() => [...document.querySelectorAll('dialog[open] .verify-table tbody tr')].map((r) => r.className));
+  if (!rows.includes('verify-fault')) problems.push(`verify: no fault in ${rows.join(' ')}`);
+  await page.screenshot({ path: shot.replace('.png', '-report.png'), fullPage: true });
+  const mend = await page.evaluate(() => { const b = [...document.querySelectorAll('dialog[open] .verify button')].find((x) => /Mend|Rätta/.test(x.textContent)); b?.click(); return Boolean(b); });
+  if (!mend) return [...problems, 'verify: no Mend button'];
+  if (!await until(page, () => document.querySelector('dialog.dlg[open] ol.verify-cmds'))) return [...problems, 'verify: the commands were not shown'];
+  const cmds = await page.evaluate(() => [...document.querySelectorAll('dialog.dlg[open] ol.verify-cmds li')].map((l) => l.textContent));
+  if (!cmds.includes('set path.hash.mode 2')) problems.push(`verify: the commands are ${cmds.join('; ')}`);
+  await page.screenshot({ path: shot.replace('.png', '-confirm.png') });
+  await page.click('dialog.dlg[open] .row-end .button');
+  if (!await until(page, () => !document.querySelector('dialog.dlg[open]'))) problems.push('verify: the confirmation did not close');
+  if (!await until(page, () => /Mended and read again|Rättat och läst igen/.test(document.querySelector('dialog[open] .verify')?.innerText || ''), null, 150000)) problems.push('verify: no read-back');
+  else if (await page.evaluate(() => document.querySelectorAll('dialog[open] .verify-table tr.verify-fault').length)) problems.push('verify: a fault is left after Mend');
+  if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) problems.push('verify: the page scrolls sideways');
+  await page.screenshot({ path: shot, fullPage: true });
+  return problems;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     for (const [look, storage] of Object.entries({ standard: {}, retro: { 'mccontrol.layout': 'retro' } })) {
@@ -140,6 +198,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
           await page.screenshot({ path: join(out, `demo-${look}-${width}-history.png`) });
         }
         await page.evaluate(() => { location.hash = ''; });
+        if (!readOnly) {
+          problems.push(...await firstKeyWalk(page, join(out, `demo-${look}-${width}-firstkey.png`)));
+          problems.push(...await verifyWalk(page, join(out, `demo-${look}-${width}-verify.png`)));
+          await page.evaluate(() => { location.hash = ''; });
+        }
         const foot = await page.evaluate(() => document.body.innerText);
         if (/unreachable|kan inte nås|not registered/i.test(foot)) problems.push('the status still speaks of an unreachable command server');
         await page.screenshot({ path: join(out, `demo-${look}-${width}.png`) });

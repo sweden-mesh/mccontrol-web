@@ -6,7 +6,7 @@
 // Overview's "Send a command", what came back is History):
 //   History   the history screen for this node (screens/history.js)
 //   Firmware  the version, the update and what is known (screens/node.js)
-//   Settings  name, region, notes, forget, and Set/update region (screens/node.js)
+//   Settings  name, region, notes, forget, Verify settings (screens/verify.js) and Set/update region (screens/node.js)
 // With no node selected it is the overview: the owner's nodes on the map, framed on them.
 import { h } from '../dom.js';
 import { lastHeard, shortVersion } from '../../lib/jobs/overview.js';
@@ -17,6 +17,7 @@ import { batteryOf, explainEvent, heardWords, nameOf } from '../screens/node-kit
 import * as historyScreen from '../screens/history.js';
 import { canUpdate, editForm, factList, firmwareBlock, nodeFacts, REGION_SET, runUpdate } from '../screens/node.js';
 import { runSetPanel } from '../screens/sets.js';
+import { verifyBlock } from '../screens/verify.js';
 import { commandLine } from '../tiles/node-view.js';
 import { tookText, age, clockTime, stateMark } from '../tiles/kit.js';
 import { mapModel, nodeRegions, nodeStatus } from '../tiles/data.js';
@@ -129,6 +130,7 @@ export function nodeDetail(ctx, svc, nodeId, { tab = 'overview', onTab, onPick }
       const steps = svc.data.brokers.default_sets?.[REGION_SET] || null;
       body.append(h('div', { class: 'std-pad std-screen' },
         h('h2', {}, ctx.t('node.edit')), editForm(tctx, svc, device, draw),
+        verifyBlock(tctx, svc, device),
         steps ? [h('h2', {}, ctx.t('node.regionSet')), runSetPanel(tctx, svc, { devices: [device] }, { [REGION_SET]: steps },
           { only: true, argLabel: ctx.t('node.regionSetArg'), argHint: ctx.t('node.regionSetHint') })] : null));
     }

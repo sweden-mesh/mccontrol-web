@@ -171,3 +171,21 @@ details.block[open] > summary { margin-bottom: .5rem; }
 .mesh-found-name { font-weight: 600; }
 .mesh-found .mesh-check { margin-inline-start: auto; }
 .mesh-found .hint-line:empty { display: none; }
+
+/* Verify settings (W-40): the verdict is a word, the colour only repeats it */
+.verify-table { border-collapse: collapse; width: 100%; }
+.verify-table th, .verify-table td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.verify-table thead th { font-weight: 600; }
+.verify-table tbody th { font-weight: 400; }
+.verify-table input[type="text"] { width: 14rem; max-width: 100%; }
+.verify-fault .verify-verdict { color: var(--danger); font-weight: 600; }
+.verify-advice .verify-verdict { color: var(--warn); font-weight: 600; }
+.verify-unread .verify-verdict, .verify-version .verify-verdict { color: var(--muted); }
+.verify-cmds { padding-left: 1.5rem; }
+@media (max-width: 600px) {
+  .verify-table thead { display: none; }
+  .verify-table tr { display: block; padding: .4rem 0; border-bottom: 1px solid var(--line); }
+  .verify-table th, .verify-table td { display: block; border: 0; padding: .1rem 0; }
+  .verify-table tbody th { font-weight: 600; }
+  .verify-table td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); }
+}
