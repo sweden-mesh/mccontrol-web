@@ -164,21 +164,21 @@ test('the whole round: behind the relay first, the relays last, the silent and t
   // 3. The relay last.
   assert.equal((await go('Kvarnberget')).state, STATES.proved);
   // The offline node is offered once and says nothing; the old and the never-heard are not sent to.
-  assert.equal((await go('Torpa')).state, STATES.failed);
+  assert.equal((await go('Tallbacken')).state, STATES.failed);
   await assert.rejects(go('Lövåsen'), (e) => e.code === 'usb');
   await assert.rejects(go('Hagen'), (e) => e.code === 'noVersion');
-  assert.deepEqual(sent.filter((s) => /Torpa|Lövåsen|Hagen/.test(s)), ['old rekey DEMO-Torpa']);
+  assert.deepEqual(sent.filter((s) => /Tallbacken|Lövåsen|Hagen/.test(s)), ['old rekey DEMO-Tallbacken']);
   assert.equal(sent.length, 6 * 2 + 1, 'two sends a node, none repeated');
   // The relay is on the new key now; a command to the node behind it still gets there, the hop
   // sealed with the key the relay is on.
   const s = await sum();
   assert.deepEqual(s.proved.map((d) => d.name).sort(), ['DEMO-Ekbacken', 'DEMO-Granbo', 'DEMO-Kvarnberget', 'DEMO-Rosenlund', 'DEMO-Sjöudden', 'DEMO-Vattentornet']);
-  assert.deepEqual(s.pending.map((d) => d.name), ['DEMO-Torpa']);
+  assert.deepEqual(s.pending.map((d) => d.name), ['DEMO-Tallbacken']);
   assert.deepEqual(s.cannot.map((c) => `${c.device.name} ${c.why}`), ['DEMO-Lövåsen usb', 'DEMO-Hagen noVersion']);
   assert.deepEqual(abortRefusal(s)?.code, 'taken', 'abort is shut: nodes are on the new key');
-  assert.deepEqual(finishRefusal(s), { code: 'left', names: ['DEMO-Torpa'] });
+  assert.deepEqual(finishRefusal(s), { code: 'left', names: ['DEMO-Tallbacken'] });
   assert.equal(finishRefusal(s, true), null);
-  // Finish, leaving Torpa behind: the data follows the key, then the key changes.
+  // Finish, leaving Tallbacken behind: the data follows the key, then the key changes.
   await copyStores(db, world.owner.key, next, { skipMeta: [META_ID] });
   const handle = await ring.rekeyFinish();
   await stores.meta.set(META_ID, null);

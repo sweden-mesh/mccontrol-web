@@ -105,9 +105,9 @@ test('a command sealed by another key, or for another node, is met with silence'
 
 test('the offline node and the one on older firmware never answer here', async () => {
   const { jobs, plane } = await setup();
-  assert.equal(plane.nodes.has(by('Torpa').key), false);
+  assert.equal(plane.nodes.has(by('Tallbacken').key), false);
   assert.equal(plane.nodes.has(by('Lövåsen').key), false);
-  const out = await jobs.send({ command: 'ver', nodes: [by('Torpa').node] });
+  const out = await jobs.send({ command: 'ver', nodes: [by('Tallbacken').node] });
   assert.equal(out.outcomes[0].result?.code ?? null, null, 'silence');
 });
 

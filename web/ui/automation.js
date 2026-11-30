@@ -71,7 +71,7 @@ function publish(changed) {
 // There is no area to choose (IATA-2, operator 2026-11-18): discovery reads the alive messages of
 // every node wherever it is, and the old discovery only the IATA codes of the list's own old nodes.
 
-// What one finished discovery run says: "2 nodes answer your key: Gisebo, Torpa. Added." + Undo.
+// What one finished discovery run says: "2 nodes answer your key: Meadow, Ridge. Added." + Undo.
 function tell(outcome) {
   if (!outcome?.added?.length) return;
   const t = say.t();

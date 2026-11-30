@@ -61,7 +61,7 @@ test('seeded stores: the relay can relay now, the mesh-only node is one, the old
   assert.equal(rules.deviceMeshOnly(by('DEMO-Granbo')), true);
   assert.equal(scheme(rules, by('DEMO-Lövåsen')), 'old');
   assert.equal(scheme(rules, by('DEMO-Rosenlund')), 'mcc3');
-  assert.equal(by('DEMO-Torpa').alive.state, 'offline');
+  assert.equal(by('DEMO-Tallbacken').alive.state, 'offline');
   assert.equal(by('DEMO-Hagen').lastHeard, null);
   assert.equal(by('DEMO-Ekbacken').lastResult.codeName, 'not-allowed');
   assert.equal((await stores.groups.list()).length, 2);

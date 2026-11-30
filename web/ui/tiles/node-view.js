@@ -221,7 +221,7 @@ export function roadSwitch(ctx, nodeId) {
   return el;
 }
 
-// The command line: "Gisebo ▶ [command] road [auto|mqtt|mesh] [Send]", and under it one row for
+// The command line: "Meadow ▶ [command] road [auto|mqtt|mesh] [Send]", and under it one row for
 // the companion when the road may take the mesh (empty otherwise, so the area keeps its height).
 // The checks are the field's state and description: a command that cannot go (or stops before
 // its value) tints the field and disables Send; a caution or a refusal to come marks its border;
