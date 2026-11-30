@@ -39,6 +39,19 @@ export function scheme(rules, device) {
   return 'old';
 }
 
+// Why scheme() took what it took (W-41: say which scheme is guessed): { scheme, why, guess }.
+// why: 'alive' (its alive opened under our key), 'oldLogin' (lou-20 found the old way, no alive of
+// its own), 'version' (its version says), 'addedByKey' (nothing read from it yet: the new way),
+// 'fallback' (nothing says: the old way). guess is true when nothing the node sent decided it.
+export function schemeWhy(rules, device) {
+  const s = scheme(rules, device);
+  const alive = device?.alive;
+  if (alive && alive.state !== 'not-yours') return { scheme: s, why: 'alive', guess: false };
+  if (oldLoginSuspected(rules, device)) return { scheme: s, why: 'oldLogin', guess: true };
+  if (device?.ver && rules.revision(device.ver) !== null && rules.revision(device.ver) !== undefined) return { scheme: s, why: 'version', guess: false };
+  return { scheme: s, why: s === 'mcc3' ? 'addedByKey' : 'fallback', guess: true };
+}
+
 // The IATA code the old scheme addresses the node by: its stored one, else the one Beacon's
 // fleet read names for it. Never shown or chosen in the page; null when neither is known.
 export function oldRegion(device) {

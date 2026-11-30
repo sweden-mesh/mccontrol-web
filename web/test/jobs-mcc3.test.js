@@ -4,13 +4,14 @@
 // transmit, no mesh), discovery from alive (online, offline, not yours), the old scheme for
 // lou-19 and older (ota update included) and the mesh road's 0xC2. Nothing reaches a network.
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { memoryDb } from '../lib/store/db.js';
 import { openStores } from '../lib/store/index.js';
 import { rulesFrom } from '../lib/protocol/rules.js';
 import { createJobs } from '../lib/jobs/jobs.js';
 import { blocker } from '../lib/jobs/checks.js';
-import { areaOf, oldLoginSuspected, oldRegion, scheme, shuffled } from '../lib/jobs/scheme.js';
+import { areaOf, oldLoginSuspected, oldRegion, scheme, schemeWhy, shuffled } from '../lib/jobs/scheme.js';
 import { newSession } from '../lib/protocol/plane.js';
 import * as mcc3 from '../lib/protocol/mcc3.js';
 import { openCompanion } from '../lib/mesh/companion.js';
@@ -224,4 +225,24 @@ test('a node added by its key, with no version and no IATA code, takes mcc3: the
   assert.equal(scheme(rules, { node: 'BBBBBBBB', key, region: '', fleet: { iatas: ['JKG'] } }), 'mcc3', "Beacon's IATA is where it was heard, not its scheme");
   assert.equal(scheme(rules, { node: 'BBBBBBBB', key: null, region: '' }), 'old');
   assert.equal(scheme(rules, { node: 'BBBBBBBB', key, region: '', ver: LOU19 }), 'old');
+});
+
+test('which scheme, and whether it is a guess (W-41): only what the node sent decides it for sure', () => {
+  const key = 'B'.repeat(64);
+  const why = (d) => { const x = schemeWhy(rules, d); assert.equal(x.scheme, scheme(rules, d)); return [x.scheme, x.why, x.guess]; };
+  assert.deepEqual(why({ ver: LOU19, alive: { state: 'online' } }), ['mcc3', 'alive', false]);
+  assert.deepEqual(why({ ver: LOU20 }), ['mcc3', 'version', false]);
+  assert.deepEqual(why({ ver: LOU19 }), ['old', 'version', false]);
+  assert.deepEqual(why({ ver: LOU20, region: 'JKG' }), ['old', 'oldLogin', true]);
+  assert.deepEqual(why({ node: 'BBBBBBBB', key, region: '' }), ['mcc3', 'addedByKey', true]);
+  assert.deepEqual(why({ node: 'BBBBBBBB', key, region: 'JKG' }), ['old', 'fallback', true]);
+  assert.deepEqual(why({ ver: null }), ['old', 'fallback', true]);
+  assert.deepEqual(why({ ver: LOU19, alive: { state: 'not-yours' } }), ['old', 'version', false]);
+  for (const lang of ['en', 'sv']) {
+    const strings = JSON.parse(readFileSync(new URL(`../i18n/${lang}.json`, import.meta.url), 'utf8'));
+    for (const k of ['std.scheme', 'scheme.mcc3', 'scheme.old', 'scheme.guessShort', 'road.meshNone', 'send.res.relayRefused',
+      ...['alive', 'version', 'oldLogin', 'addedByKey', 'fallback'].map((w) => `scheme.why.${w}`)]) {
+      assert.ok(strings[k] && !/—|–/.test(strings[k]), `${lang} ${k}`);
+    }
+  }
 });
