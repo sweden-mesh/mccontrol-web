@@ -57,3 +57,12 @@ test('a set changes the state, a get reads it back; an unknown command gets the 
   assert.equal(answer(s, 'reboot', ctx).reply, 'OK - rebooting');
   assert.equal(s.rebootUntil, NOW + 20000);
 });
+
+test('the demo node takes one remote advert per 30 minutes, as lou-21 does', () => {
+  const s = fresh();
+  assert.equal(answer(s, 'advert', ctx).code, 0);
+  const again = answer(s, 'advert.zerohop', { ...ctx, now: NOW + 60000 });
+  assert.equal(again.code, 17);
+  assert.match(again.reply, /next in 29 min/);
+  assert.equal(answer(s, 'advert', { ...ctx, now: NOW + 1800000 }).code, 0);
+});
