@@ -43,10 +43,10 @@ const STD_WIDTHS = [360, 390, 1280, 1600];
 const BASEMAP = 'https://tiles.openfreemap.org/';
 const STUB_STYLE = JSON.stringify({ version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#8aa' } }] });
 // Modals that take an argument are also opened with one: a node id from the fixture.
-const SAMPLE_ARGS = { node: ['17C2D9E4'], nodeinfo: ['17C2D9E4'], result: ['none'], stats: ['17C2D9E4'], help: ['signing', 'codes'], unlock: ['replace', 'to/nodes'],
+const SAMPLE_ARGS = { node: ['4F12F72B'], nodeinfo: ['4F12F72B'], result: ['none'], stats: ['4F12F72B'], help: ['signing', 'codes'], unlock: ['replace', 'to/nodes'],
   setup: ['key', 'node', 'connections', 'groups', 'sets', 'warnings', 'display', 'settings'], run: ['cmd/-', 'set/-'] };
 // Old routes and where they must land.
-const LEGACY = { '#/nodes': '#nodes', '#/key': '#setup/key', '#/node/17C2D9E4': '#node/17C2D9E4', '#/no-such-page': '#notfound', '#/': '' };
+const LEGACY = { '#/nodes': '#nodes', '#/key': '#setup/key', '#/node/4F12F72B': '#node/4F12F72B', '#/no-such-page': '#notfound', '#/': '' };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json',
   '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png',
@@ -339,9 +339,9 @@ async function main() {
         await page.keyboard.press('Escape');
         await expect('Esc closes to the board', null, '');
         await page.goBack().catch(() => {});
-        await page.goto(`${origin}/#node/17C2D9E4`, { waitUntil: 'networkidle0' });
+        await page.goto(`${origin}/#node/4F12F72B`, { waitUntil: 'networkidle0' });
         await ready(page);
-        await expect('a link to a node opens it', 'node', '#node/17C2D9E4');
+        await expect('a link to a node opens it', 'node', '#node/4F12F72B');
         await page.click('#modal .modal-close');
         await expect('the close button goes to the board', null, '');
         const keys = (await state(page)).keys;

@@ -52,9 +52,9 @@ test('bindings run, the latest wins, the bar lists what asks to be seen', () => 
 test('the board state: one selection, tags in order, told to listeners', () => {
   const seen = [];
   const off = onBoardChange((s) => seen.push(s.what));
-  setSelected('3cf80a50');
-  assert.equal(selected(), '3CF80A50');
-  setSelected('3CF80A50');   // no change, no message
+  setSelected('a1b2c3d4');
+  assert.equal(selected(), 'A1B2C3D4');
+  setSelected('A1B2C3D4');   // no change, no message
   toggleTag('aa');
   toggleTag('bb');
   toggleTag('aa');
