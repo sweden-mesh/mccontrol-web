@@ -1198,5 +1198,8 @@
   "rekey.via": "Reläet för {name}",
   "rekey.viaCompanion": "Över meshen, via din companion",
   "rekey.viaNone": "Ingen companion är ansluten, och ingen av dina noder kan vara relä till den nu utan att flooda",
-  "demo.simServer": "simulerad"
+  "demo.simServer": "simulerad",
+  "battery.fromSensors": "från get sensors",
+  "tile.readBattery": "Läs batteriet",
+  "tile.readBatteryAir": "Skickar ett signerat get sensors på vägen nedan, bara när du trycker. Över meshen med SF8 och 62,5 kHz tar det cirka 1,3 s sändningstid för frågan och 0,9 s för svaret, för varje nod som skickar dem vidare."
 }
