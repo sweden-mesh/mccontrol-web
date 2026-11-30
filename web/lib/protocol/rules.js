@@ -26,10 +26,21 @@ export function rulesFrom({ denylist, cautions, commands, firmware, facts }) {
   }
 
   // Why the firmware will refuse `command`, or null when it travels.
+  // A whole `time <epoch>` of at least the floor (mqttCtrlMeshClockStep): from lou-21 it travels
+  // both roads and sets the clock either way; the mesh road took it from lou-20.
+  function clockStep(command) {
+    const m = denylist.mesh;
+    const text = command || '';
+    if (!m.clock_step_pattern || !new RegExp(m.clock_step_pattern).test(text)) return false;
+    const v = Number(text.slice(5));
+    return v >= (m.clock_step_floor ?? 0) && v <= 0xffffffff;
+  }
+
   function refusal(command) {
     const text = squash(command);
     if (!text) return msg.empty;
     if (text.includes('|')) return msg.separator;
+    if (clockStep(text)) return null;
     const low = text.toLowerCase();
     for (const { prefix, why } of denylist.families) {
       if (boundary(text, prefix)) return msg.family.replace('{why}', why);
@@ -192,7 +203,7 @@ export function rulesFrom({ denylist, cautions, commands, firmware, facts }) {
   // Why the firmware will refuse `command` over the mesh road, or null when it travels.
   function meshRefusal(command, meshOnly = false) {
     // lou-20: a clock step, matched whole as typed, travels the mesh road on every node.
-    if (mesh.clock_step_pattern && new RegExp(mesh.clock_step_pattern).test(command || '')) return null;
+    if (clockStep(command)) return null;
     if (meshOnly) {
       if (needsUplink(command) || meshAllowed(squash(command))) return mesh.mesh_only_why;
       return refusal(command);

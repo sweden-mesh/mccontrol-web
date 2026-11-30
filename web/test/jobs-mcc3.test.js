@@ -167,7 +167,7 @@ test('discovery from alive: ours online (added by the caller), offline by its wi
   const by = Object.fromEntries(found.map((e) => [e.key, e]));
   assert.equal(by[NODE].state, 'online');
   assert.equal(by[NODE].knownAs, null);
-  assert.equal(by[NODE].name, 'SE-JKG-LOUTEST');
+  assert.equal(by[NODE].name, 'Node-1');
   assert.equal(by[OTHER].state, 'not-yours');
   assert.equal(by[GONE].state, 'offline');
   assert.equal(by['E'.repeat(64)], undefined, "someone else's node: nothing to say");

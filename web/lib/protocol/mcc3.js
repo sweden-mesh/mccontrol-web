@@ -29,7 +29,7 @@ export const ROAD_MQTT = 0x00;
 export const ROAD_MESH = 0x01;
 export const KIND = Object.freeze({ command: 0x43, result: 0x52, alive: 0x41, forward: 0x46, forward_result: 0x66 });
 export const MESH_SUBTYPE = 0xc2;
-export const MESH_V1_SUBTYPE = 0xc1; // the lou-19 mesh request: a relay forwards it too
+export const MESH_V1_SUBTYPE = 0xc1; // the lou-19 mesh request; from lou-21 neither a node nor a relay takes it
 // Mesh requests only: answer once, directly, with an empty path. The delegation bit 0x01 stays refused.
 export const FLAG_ZERO_HOP = 0x02;
 export const MESH_FLAGS = Object.freeze([0, FLAG_ZERO_HOP]);
@@ -57,7 +57,7 @@ export const MESH_MAX_REPLY = 125;
 export const ROUTES = Object.freeze({ direct: 0, flood: 1, 'flood-wide': 2 });
 export const FORWARD_PATH = 57;
 export const FORWARD_BODY = 132;
-export const FORWARD_MIN_BODY = 74;
+export const FORWARD_MIN_BODY = 132; // a whole 0xC2 request; a lou-20 relay also took a 0xC1 of 74 and up
 export const FORWARD_SIZE = 2 + NONCE_LEN + 4 + 4 + RID_LEN + 32 + 1 + 1 + FORWARD_PATH + 1 + FORWARD_BODY + TAG_LEN;
 export const FORWARD_RESULT_PLAIN = 256;
 export const FORWARD_RESULT_PATH = 64;
@@ -362,11 +362,10 @@ export function pathBytes(pathLen, room) {
   return size === 4 || size * count > room ? null : size * count;
 }
 
-const forwardBodyOk = (body) => (body[0] === MESH_SUBTYPE ? body.length === FORWARD_BODY
-  : body[0] === MESH_V1_SUBTYPE && body.length >= FORWARD_MIN_BODY && body.length <= FORWARD_BODY);
+const forwardBodyOk = (body) => body[0] === MESH_SUBTYPE && body.length === FORWARD_BODY;
 
 // The base64url payload for `mcc/cmd/<RELAY KEY>` that has the relay transmit `body` (a mesh
-// request from its sub-type byte on: the 132 bytes of a 0xC2, or a 0xC1) to the target. `keys`
+// request from its sub-type byte on: the 132 bytes of a 0xC2) to the target. `keys`
 // are the RELAY's: the AEAD under K_fwd is the whole proof, the request inside carries the
 // owner's signature for the target. Refuses what a relay would answer `bad-body`. `pathField`
 // is for the test vectors only.
@@ -387,7 +386,7 @@ function forwardPlain(relayKeyHex, counter, expiry, rid, targetKeyHex, route, bo
   if (pathBytes(pathLen, FORWARD_PATH) !== path.length) {
     throw new Mcc3Error(`the path does not match its length byte, or is over ${FORWARD_PATH} bytes`);
   }
-  if (!forwardBodyOk(body)) throw new Mcc3Error('a relay forwards a 0xC2 request of 132 bytes or a 0xC1 request of 74..132 bytes');
+  if (!forwardBodyOk(body)) throw new Mcc3Error('a relay forwards a 0xC2 request of 132 bytes');
   if (target === relay) throw new Mcc3Error('a relay does not forward to itself');
   return concat(u32(counter), u32(expiry), rid, fromHex(target), Uint8Array.of(route, pathLen),
     pad(pathField || path, [FORWARD_PATH]), Uint8Array.of(body.length), pad(body, [FORWARD_BODY]));
