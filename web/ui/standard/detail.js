@@ -11,6 +11,7 @@
 import { h } from '../dom.js';
 import { lastHeard, shortVersion } from '../../lib/jobs/overview.js';
 import { updateAvailable } from '../../lib/jobs/releases.js';
+import { schemeWhy } from '../../lib/jobs/scheme.js';
 import { lowBatteryVolts, notHeardHours } from '../screens/settings-store.js';
 import { batteryOf, explainEvent, heardWords, nameOf } from '../screens/node-kit.js';
 import * as historyScreen from '../screens/history.js';
@@ -197,6 +198,8 @@ function overview(ctx, svc, device, st, release, onPick, onTab) {
         up ? [' ', h('span', { class: 'std-tag' }, ctx.t('update.available')), ...(updateNow ? [' ', updateNow] : byHand ? [' ', byHand] : [])] : up === false ? [' ', h('span', { class: 'muted' }, ctx.t('std.upToDate'))] : null),
       h('dt', {}, ctx.t('std.battery')), h('dd', {}, batteryOf(ctx, device, { lowMv: lowBatteryVolts() * 1000 }), ...readBattery()),
       h('dt', {}, ctx.t('std.uptime')), h('dd', {}, uptimeText(ctx, fleet.uptimeSecs)),
+      // which plane the commands take, and whether that is a guess (W-41)
+      h('dt', {}, ctx.t('std.scheme')), h('dd', {}, schemeText(ctx, svc, device)),
       h('dt', {}, nb), nbValue),
     updateOut,
     h('p', { class: 'std-actions' }, stats));
@@ -287,4 +290,10 @@ function overview(ctx, svc, device, st, release, onPick, onTab) {
         h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, ctx.t('std.time')), h('th', { scope: 'col' }, ctx.t('std.took')), h('th', { scope: 'col' }, ctx.t('std.command')), h('th', { scope: 'col' }, ctx.t('std.result')))),
         table),
       h('p', { class: 'std-actions' }, all)));
+}
+
+// "sealed to the node (lou-20 and later), from its version", or the old way, and whether it is a guess (W-41).
+export function schemeText(ctx, svc, device) {
+  const x = schemeWhy(svc.rules, device);
+  return `${ctx.t(`scheme.${x.scheme}`)}, ${ctx.t(`scheme.why.${x.why}`)}`;
 }

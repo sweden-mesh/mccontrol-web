@@ -28,7 +28,7 @@ import { companionBrief, relayBrief, relayForSend, relayPicker } from '../screen
 import { autoRelay } from '../../lib/jobs/relay.js';
 import { companion as connectedCompanion, onCompanion } from '../companion-session.js';
 import { startRoad } from '../../lib/jobs/road.js';
-import { oldLoginSuspected, scheme } from '../../lib/jobs/scheme.js';
+import { oldLoginSuspected, scheme, schemeWhy } from '../../lib/jobs/scheme.js';
 import { nodeFacts } from '../screens/node.js';
 import { whyText } from '../screens/send.js';
 import { tagged as taggedIds, onBoardChange, clearTags } from '../board-state.js';
@@ -140,7 +140,8 @@ export function nodeView(ctx, svc, nodeId, { heading = null } = {}) {
         : [`${ctx.t('tile.heard')} `, heard ? age(ctx, heard) : ctx.t('nodes.heardUnknown')],
       // a battery not from Beacon (whose sparkline is below): the announce's, or `get sensors`' (W-64)
       ...(batteryReading(device) && batteryReading(device).source !== 'beacon' ? [`${ctx.t('tile.battery')} ${batteryWords(ctx, device)}`] : []),
-      scheme(svc.rules, device) === 'mcc3' ? ctx.t('tile.mcc3') : device.key && svc.rules.speaksV2(device.ver) ? ctx.t('tile.v2') : ctx.t('tile.v1')];
+      [scheme(svc.rules, device) === 'mcc3' ? ctx.t('tile.mcc3') : device.key && svc.rules.speaksV2(device.ver) ? ctx.t('tile.v2') : ctx.t('tile.v1'),
+        schemeWhy(svc.rules, device).guess ? ` (${ctx.t('scheme.guessShort')})` : '']];
     // Why it needs attention, whole: NODES cuts it to fit its row (W-23d).
     const st = nodeStatus(device, { now: Date.now(), hours: notHeardHours(), thresholdMv: lowBatteryVolts() * 1000, rules: svc.rules });
     const why = reasonsText(ctx.t, st.reasons);
@@ -349,7 +350,16 @@ export function commandLine(ctx, svc, nodeId) {
     return { text: '', kind: '' };
   }
 
+  // The mesh road needs a companion, or a relay shown in the choosers to go through: with neither
+  // it is off, with the reason as its tooltip (W-41 (1)), and comes back when either appears.
+  function meshOffered() {
+    const none = !connectedCompanion() && !(targets().length === 1 && picker.offered() && picker.choice());
+    road.setDisabled('mesh', none, ctx.t('road.meshNone'));
+    if (none && road.value === 'mesh') road.value = 'auto';
+  }
+
   function drawChecks() {
+    meshOffered();
     const { text, kind } = checkText();
     check.textContent = text;
     input.title = text;
@@ -377,7 +387,7 @@ export function commandLine(ctx, svc, nodeId) {
     drawPrompt();
     drawChecks();
   };
-  ctx.signal.addEventListener('abort', onCompanion(pickStart), { once: true });
+  ctx.signal.addEventListener('abort', onCompanion(() => { pickStart(); drawChecks(); }), { once: true });
   input.addEventListener('input', drawChecks, { signal: ctx.signal });
   road.addEventListener('change', () => {
     chosen = true;

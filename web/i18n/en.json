@@ -1201,5 +1201,16 @@
   "demo.simServer": "simulated",
   "battery.fromSensors": "from get sensors",
   "tile.readBattery": "Read battery",
-  "tile.readBatteryAir": "Sends one signed get sensors on the road below, only when you press it. Over the mesh at SF8 and 62.5 kHz it takes about 1.3 s of airtime for the request and 0.9 s for the answer, for each node that sends them on."
+  "tile.readBatteryAir": "Sends one signed get sensors on the road below, only when you press it. Over the mesh at SF8 and 62.5 kHz it takes about 1.3 s of airtime for the request and 0.9 s for the answer, for each node that sends them on.",
+  "send.res.relayRefused": "The relay did not send it: {status}",
+  "std.scheme": "Commands",
+  "scheme.mcc3": "sealed to the node (lou-20 and later)",
+  "scheme.old": "the old way (lou-19 and older)",
+  "scheme.why.alive": "its alive message opened with your key",
+  "scheme.why.version": "from its version",
+  "scheme.why.oldLogin": "a guess: a lou-20 node found the old way, with no alive message of its own yet",
+  "scheme.why.addedByKey": "a guess: added by its key, nothing read from it yet",
+  "scheme.why.fallback": "a guess: nothing read from it says which",
+  "scheme.guessShort": "guessed",
+  "road.meshNone": "No companion is connected, and no node of yours can relay to this one. Connect a companion to send over the mesh."
 }

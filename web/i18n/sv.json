@@ -1201,5 +1201,16 @@
   "demo.simServer": "simulerad",
   "battery.fromSensors": "från get sensors",
   "tile.readBattery": "Läs batteriet",
-  "tile.readBatteryAir": "Skickar ett signerat get sensors på vägen nedan, bara när du trycker. Över meshen med SF8 och 62,5 kHz tar det cirka 1,3 s sändningstid för frågan och 0,9 s för svaret, för varje nod som skickar dem vidare."
+  "tile.readBatteryAir": "Skickar ett signerat get sensors på vägen nedan, bara när du trycker. Över meshen med SF8 och 62,5 kHz tar det cirka 1,3 s sändningstid för frågan och 0,9 s för svaret, för varje nod som skickar dem vidare.",
+  "send.res.relayRefused": "Reläet skickade det inte: {status}",
+  "std.scheme": "Kommandon",
+  "scheme.mcc3": "förseglade till noden (lou-20 och senare)",
+  "scheme.old": "på det gamla sättet (lou-19 och äldre)",
+  "scheme.why.alive": "dess alive-meddelande öppnades med din nyckel",
+  "scheme.why.version": "enligt dess version",
+  "scheme.why.oldLogin": "en gissning: en lou-20-nod hittad på det gamla sättet, utan eget alive-meddelande än",
+  "scheme.why.addedByKey": "en gissning: tillagd med sin nyckel, inget läst från den än",
+  "scheme.why.fallback": "en gissning: inget som lästs från den säger vilket",
+  "scheme.guessShort": "gissat",
+  "road.meshNone": "Ingen companion-radio är ansluten, och ingen av dina noder kan reläa till den här. Anslut en companion-radio för att skicka över meshen."
 }

@@ -433,7 +433,7 @@ test('the screens ask before a flood: only the dialog\'s own yes makes a send co
   assert.equal(await relayForSend({ choice: () => null }, 'ver'), null);
 });
 
-test('history in words: which relay, the route, the SNR; the relay\'s status in the spec\'s text, never "refused"', () => {
+test('history in words: which relay, the route, the SNR; the relay\'s status in the spec\'s text; a relay that sent nothing is its refusal, not the node\'s silence (W-41)', () => {
   for (const lang of ['en', 'sv']) {
     const strings = JSON.parse(readFileSync(new URL(`../i18n/${lang}.json`, import.meta.url), 'utf8'));
     const ctx = { t: translator(strings), lang };
@@ -442,7 +442,9 @@ test('history in words: which relay, the route, the SNR; the relay\'s status in 
     assert.match(relayMark(ctx, e('answered', { snr: 5.5 }), { [R]: 'Gisebo' }), /Gisebo.*5\.5 dB$/);
     for (const [code, name] of Object.entries(all.results.forward.statuses).slice(1)) {
       const x = explainEvent(ctx, svc, e(name));
-      assert.equal(x.kind, 'silent', name);
+      // 1 (no-answer) went on the air and is silence; 2 and up: the relay sent nothing
+      assert.equal(x.kind, name === 'no-answer' ? 'silent' : 'refused', name);
+      if (name !== 'no-answer') assert.equal(x.text, strings['send.res.relayRefused'].replace('{status}', name), name);
       const spec = lang === 'sv' ? all.results.forward.help_sv[code] : all.results.forward.help[code];
       // only "no answer" went on the air: it alone gets what the silence can mean
       assert.equal(x.help, name === 'no-answer' ? `${spec} ${strings['road.adviceSilent']}` : spec, name);
