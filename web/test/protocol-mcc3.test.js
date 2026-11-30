@@ -254,3 +254,13 @@ test('topics', () => {
   assert.equal(mcc3.nodeFromTopic(`mcc/cmd/${NODE.toLowerCase()}`), null);
   assert.throws(() => mcc3.commandTopic(NODE.slice(0, 8)), mcc3.Mcc3Error);
 });
+
+test('the alive battery byte (lou-21): 2500 + 20 x b mV', async () => {
+  const { aliveBatteryByte, aliveBatteryMv } = await import('../lib/protocol/mcc3.js');
+  assert.equal(aliveBatteryByte(0), 0);
+  assert.equal(aliveBatteryByte(3920), 71);
+  assert.equal(aliveBatteryMv(71), 3920);
+  assert.equal(aliveBatteryByte(2519), 1);
+  assert.equal(aliveBatteryByte(9000), 255);
+  assert.equal(aliveBatteryMv(0), null);
+});

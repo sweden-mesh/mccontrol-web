@@ -124,10 +124,19 @@ export function rulesFrom({ denylist, cautions, commands, firmware, facts }) {
     return row;
   }
 
+  // The revision a command arrived in: the newest of the arrived keys it is or begins with
+  // (followed by a space or a dot), so `set announce.low 3600` falls under `set announce.low`.
+  function arrivedIn(text) {
+    const low = text.toLowerCase();
+    let n = 0;
+    for (const [key, rev] of Object.entries(firmware.arrived)) if (boundary(low, key) && rev > n) n = rev;
+    return n;
+  }
+
   function rowAdmits(row, command) {
     const text = squash(command);
     if (row.admitted === null) {
-      return refusal(text) === null && row.number >= (firmware.arrived[text.toLowerCase()] ?? 0);
+      return refusal(text) === null && row.number >= arrivedIn(text);
     }
     const low = text.toLowerCase();
     return row.admitted.some((entry) => (firmware.ar10_families.includes(entry)
