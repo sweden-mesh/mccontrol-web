@@ -360,15 +360,15 @@ test('the relay road carries what the mesh road carries: its checks, before anyt
 test('the neighbours reply: there, not there, or not known', () => {
   const key = TARGET;
   const p = T.toLowerCase();
-  assert.deepEqual(hearsTarget(`> 4AC61A7F:12:22\n${p}:340:-9`, key), { hears: true, snr: -2.25 });
-  assert.deepEqual(hearsTarget('4AC61A7F:12:22', key), { hears: false, snr: null });
+  assert.deepEqual(hearsTarget(`> A1B2C3D4:12:22\n${p}:340:-9`, key), { hears: true, snr: -2.25 });
+  assert.deepEqual(hearsTarget('A1B2C3D4:12:22', key), { hears: false, snr: null });
   assert.deepEqual(hearsTarget('> -none-', key), { hears: false, snr: null });
   const full = Array.from({ length: 8 }, (_, i) => `AAAA000${i}:${i}:20`).join('\n');
   assert.equal(hearsTarget(full, key), null, 'a full list may have pushed it out');
   assert.equal(hearsTarget(`${full}\n${p}:9:8`, key).hears, true);
   assert.equal(hearsTarget('', key), null);
   assert.equal(hearsTarget('Err - unknown command', key), null);
-  assert.equal(hearsTarget('4AC61A7F:12:22\nsomething else', key), null, 'a line it cannot read: not a whole list');
+  assert.equal(hearsTarget('A1B2C3D4:12:22\nsomething else', key), null, 'a line it cannot read: not a whole list');
   assert.equal(hearsTarget(`${p}:12:22`, 'nonsense'), null);
   assert.equal(parseNeighbors(`${p}:12:22`)[0].prefix, T);
   assert.deepEqual(parseRelayState('> own, forwarded 3, answered 2, refused 0, burst, 39.9 s airtime left, floods today 1 of 100'),
@@ -439,7 +439,7 @@ test('history in words: which relay, the route, the SNR; the relay\'s status in 
     const ctx = { t: translator(strings), lang };
     const svc = { data: { results: all.results }, rules };
     const e = (status, more = {}) => ({ node: T, command: 'ver', code: null, road: 'relay', relay: { node: R, route: 'flood', status, sent: 2, snr: null, ...more } });
-    assert.match(relayMark(ctx, e('answered', { snr: 5.5 }), { [R]: 'Gisebo' }), /Gisebo.*5\.5 dB$/);
+    assert.match(relayMark(ctx, e('answered', { snr: 5.5 }), { [R]: 'Meadow' }), /Meadow.*5\.5 dB$/);
     for (const [code, name] of Object.entries(all.results.forward.statuses).slice(1)) {
       const x = explainEvent(ctx, svc, e(name));
       // 1 (no-answer) went on the air and is silence; 2 and up: the relay sent nothing

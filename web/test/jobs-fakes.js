@@ -71,8 +71,8 @@ const hex = (seed) => {
 // regions, one quiet for a day, two on low batteries, one that refused its last command, one
 // whose key is only known by its prefix.
 export const FIXTURE_NODES = [
-  ['SE-JKG-Gisebo', 'JKG', 'v1.18.0-lou-18-arrc-observer-1a2b3c4d', 4011, 0.3],
-  ['SE-JKG-Granarp', 'JKG', 'v1.18.0-lou-18-arrc-observer-1a2b3c4d', 3980, 0.5],
+  ['SE-JKG-Meadow', 'JKG', 'v1.18.0-lou-18-arrc-observer-1a2b3c4d', 4011, 0.3],
+  ['SE-JKG-Orchard', 'JKG', 'v1.18.0-lou-18-arrc-observer-1a2b3c4d', 3980, 0.5],
   ['SE-JKG-Hästskon', 'JKG', 'v1.18.0-lou-17-arrc-observer-9f8e7d6c', 3712, 1.2],
   ['SE-JKG-Högskolan', 'JKG', 'v1.18.0-lou-16-arrc-observer-55aa66bb', 4120, 0.2],
   ['SE-JKG-Jöransberg', 'JKG', 'v1.17.1-ar-13-observer-0c0ffee0', 3420, 2.5],

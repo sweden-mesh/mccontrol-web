@@ -44,7 +44,7 @@ function ring() {
 async function setup({ nodes = [{ handle: node, commandKey: owner.publicKeyHex }], retained = {}, devices = null, sleeps = [], random = Math.random, companion = null } = {}) {
   newSession();
   const stores = openStores(memoryDb(), 'C'.repeat(64));
-  for (const d of devices || [{ node: NODE, key: NODE, region: '', name: 'loutest', ver: LOU20 }]) {
+  for (const d of devices || [{ node: NODE, key: NODE, region: '', name: 'mast', ver: LOU20 }]) {
     const { ver, alive, ...rest } = d;
     await stores.devices.add(rest);
     if (ver || alive) await stores.devices.update(rest.node.slice(0, 8), { ...(ver ? { ver } : {}), ...(alive ? { alive } : {}) });
@@ -108,7 +108,7 @@ test('a lou-20 node: one sealed command on mcc/cmd/<KEY>, no region, the counter
 });
 
 test('a lou-19 node keeps the old per-node IATA scheme, ota update included; its next alive moves it to mcc3', async () => {
-  const devices = [{ node: NODE, key: NODE, region: '', name: 'loutest', ver: LOU20 },
+  const devices = [{ node: NODE, key: NODE, region: '', name: 'mast', ver: LOU20 },
     { node: `CCCC0003${'3'.repeat(56)}`, key: `CCCC0003${'3'.repeat(56)}`, region: 'GOT', name: 'old', ver: LOU19 }];
   const { jobs, transport, broker, stores } = await setup({ devices });
   const out = await jobs.send({ command: 'ota update', nodes: ['CCCC0003'] });
@@ -209,7 +209,7 @@ test('the mesh road to a lou-20 node: 0xC2, 57 bytes, sealed both ways, the topi
 });
 
 test('a sealed answer over MQTT that opens clears "no longer yours" without waiting for a scan', async () => {
-  const devices = [{ node: NODE, key: NODE, region: '', name: 'loutest', ver: LOU20, alive: { state: 'not-yours', boot: 1, sequence: 1, region: 'se-jkp' } }];
+  const devices = [{ node: NODE, key: NODE, region: '', name: 'mast', ver: LOU20, alive: { state: 'not-yours', boot: 1, sequence: 1, region: 'se-jkp' } }];
   const { jobs, stores } = await setup({ devices });
   await jobs.send({ command: 'ver', nodes: [NODE.slice(0, 8)] });
   const d = await stores.devices.get(NODE.slice(0, 8));

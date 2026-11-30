@@ -39,12 +39,12 @@ test('areas: every county once, shown with its scope, sorted in Swedish', () => 
 test('the alive scan runs every time, adds your nodes wherever they are with no region, offline ones are not added', async () => {
   const K1 = `4FD099CC${'1'.repeat(56)}`;
   const K2 = `5FD099CC${'2'.repeat(56)}`;
-  const { d, jobs, stores, clock } = await setup({ '*alive': [{ key: K1, name: 'Loutest', region: 'se-jkp' }, { key: K2, state: 'offline' }] }, { region: null });
+  const { d, jobs, stores, clock } = await setup({ '*alive': [{ key: K1, name: 'Mast', region: 'se-jkp' }, { key: K2, state: 'offline' }] }, { region: null });
   await d.start();
   await clock.advance(0);
   assert.deepEqual(jobs.calls.map((c) => c[0]).filter((c) => c !== 'adopt'), ['alive'], 'no region: no broadcast at all');
   const [x] = await stores.devices.list();
-  assert.deepEqual([x.node, x.key, x.name, x.region, x.alive.region], ['4FD099CC', K1, 'Loutest', '', 'se-jkp']);
+  assert.deepEqual([x.node, x.key, x.name, x.region, x.alive.region], ['4FD099CC', K1, 'Mast', '', 'se-jkp']);
   assert.deepEqual(d.state().last.alive, { ours: 1, offline: 1, notYours: 0 });
   assert.equal(d.state().nextRun, d.state().lastRun + ALIVE_COOLDOWN_MS);
   const again = await d.run({ force: true });
@@ -53,15 +53,15 @@ test('the alive scan runs every time, adds your nodes wherever they are with no 
 });
 
 test("the first start runs at once in an old node's region, adds every answering node with its own name", async () => {
-  const { d, jobs, stores, clock } = await setup({ JKG: [{ node: '4AC61A7F', name: 'Gisebo' }, { node: '13B58595', name: 'Torpa' }] });
+  const { d, jobs, stores, clock } = await setup({ JKG: [{ node: 'A1B2C3D4', name: 'Meadow' }, { node: '1D5E6F7A', name: 'Ridge' }] });
   await d.start();
   await clock.advance(0);
   assert.deepEqual(discovers(jobs), ['JKG']);
   const names = (await stores.devices.list()).filter((x) => x.name !== 'seed').map((x) => [x.node, x.name, x.region]);
-  assert.deepEqual(names.sort(), [['13B58595', 'Torpa', 'JKG'], ['4AC61A7F', 'Gisebo', 'JKG']]);
+  assert.deepEqual(names.sort(), [['1D5E6F7A', 'Ridge', 'JKG'], ['A1B2C3D4', 'Meadow', 'JKG']]);
   const s = d.state();
   assert.equal(s.running, false);
-  assert.deepEqual(s.last.added.map((a) => a.name).sort(), ['Gisebo', 'Torpa']);
+  assert.deepEqual(s.last.added.map((a) => a.name).sort(), ['Meadow', 'Ridge']);
   assert.equal(s.canUndo, true);
   assert.equal(s.lastRun, s.last.at);
   assert.equal(s.nextRun, s.lastRun + ALIVE_COOLDOWN_MS);
@@ -100,7 +100,7 @@ test("only the IATA codes of the list's own lou-19-or-older nodes are searched t
   const { data } = await import('./protocol-helpers.js');
   const rules = rulesFrom(Object.fromEntries(['cautions', 'commands', 'denylist', 'facts', 'firmware'].map((n) => [n, data(n)])));
   const { d, jobs, stores } = await setup({ GOT: [] }, { rules });
-  await stores.devices.add({ node: 'AB6B9285', region: 'GOT', name: 'Far' });
+  await stores.devices.add({ node: 'B1C2D3E4', region: 'GOT', name: 'Far' });
   await stores.devices.add({ node: 'CD6B9285', key: `CD6B9285${'1'.repeat(56)}`, region: 'STO', name: 'New' });
   // a lou-20 node whose alive has been seen speaks mcc3 (one without an alive is taken to be on the old login)
   await stores.devices.update('CD6B9285', { ver: 'v1.18.0-lou-20-arrc-observer-1', alive: { state: 'online', at: new Date().toISOString() } });
@@ -117,32 +117,32 @@ test("only the IATA codes of the list's own lou-19-or-older nodes are searched t
 
 test('forged answers and changed keys are reported, never added; known nodes are counted', async () => {
   const { d, stores } = await setup({ JKG: [
-    { node: '4AC61A7F', name: 'Gisebo' },
+    { node: 'A1B2C3D4', name: 'Meadow' },
     { node: 'DEADBEEF', name: 'Evil', verified: false },
-    { node: '13B58595', name: 'Torpa', key: `13B58595${'9'.repeat(56)}` },
+    { node: '1D5E6F7A', name: 'Ridge', key: `1D5E6F7A${'9'.repeat(56)}` },
   ] });
-  await stores.devices.add({ node: '13B58595', key: `13B58595${'0'.repeat(56)}`, region: 'JKG', name: 'Torpa' });
+  await stores.devices.add({ node: '1D5E6F7A', key: `1D5E6F7A${'0'.repeat(56)}`, region: 'JKG', name: 'Ridge' });
   const out = await d.run();
-  assert.deepEqual(out.added.map((a) => a.node), ['4AC61A7F']);
+  assert.deepEqual(out.added.map((a) => a.node), ['A1B2C3D4']);
   assert.equal(out.known, 1);
-  assert.deepEqual(out.rejected, [{ node: 'DEADBEEF', region: 'JKG', reason: 'forged' }, { node: '13B58595', region: 'JKG', reason: 'keyChanged' }]);
+  assert.deepEqual(out.rejected, [{ node: 'DEADBEEF', region: 'JKG', reason: 'forged' }, { node: '1D5E6F7A', region: 'JKG', reason: 'keyChanged' }]);
   assert.equal(await stores.devices.get('DEADBEEF'), undefined);
 });
 
 test('undo removes what was added and keeps it out of later runs until allowed', async () => {
-  const { d, stores, clock } = await setup({ JKG: [{ node: '4AC61A7F', name: 'Gisebo' }] });
+  const { d, stores, clock } = await setup({ JKG: [{ node: 'A1B2C3D4', name: 'Meadow' }] });
   await d.run();
-  assert.ok(await stores.devices.get('4AC61A7F'));
+  assert.ok(await stores.devices.get('A1B2C3D4'));
   const removed = await d.undo();
-  assert.deepEqual(removed.map((r) => r.node), ['4AC61A7F']);
-  assert.equal(await stores.devices.get('4AC61A7F'), undefined);
+  assert.deepEqual(removed.map((r) => r.node), ['A1B2C3D4']);
+  assert.equal(await stores.devices.get('A1B2C3D4'), undefined);
   assert.equal(d.state().canUndo, false);
   assert.equal(d.state().last.undone, true);
   await clock.advance(HOUR);
   const out = await d.run();
   assert.equal(out.added.length, 0);
   assert.equal(out.ignored, 1);
-  await d.allow('4ac61a7f');
+  await d.allow('a1b2c3d4');
   await clock.advance(HOUR);
   assert.equal((await d.run()).added.length, 1);
 });
@@ -174,11 +174,11 @@ test('at most eight regions an hour per key; the rest wait for the hour to pass'
 });
 
 test('a broker failure in one region is reported and the others still run', async () => {
-  const { d, stores } = await setup({ JKG: new Error('cannot reach wss://broker/ (1006)'), GOT: [{ node: 'AB6B9285', name: 'Far' }] });
+  const { d, stores } = await setup({ JKG: new Error('cannot reach wss://broker/ (1006)'), GOT: [{ node: 'B1C2D3E4', name: 'Far' }] });
   await stores.devices.add({ node: '00000001', region: 'GOT' });
   const out = await d.run();
   assert.deepEqual(out.failed, [{ region: 'JKG', code: 'broker', detail: 'cannot reach wss://broker/ (1006)' }]);
-  assert.deepEqual(out.added.map((a) => a.node), ['AB6B9285']);
+  assert.deepEqual(out.added.map((a) => a.node), ['B1C2D3E4']);
 });
 
 test('a second run while one is in progress gets the same promise; listeners hear running', async () => {
@@ -195,9 +195,9 @@ test('a second run while one is in progress gets the same promise; listeners hea
 
 test("mesh-only candidates: the companion's repeaters not in the list, added as mesh-only by key, no region", async () => {
   const { d, stores } = await setup();
-  await stores.devices.add({ node: '4AC61A7F', region: 'JKG', name: 'Gisebo' });
+  await stores.devices.add({ node: 'A1B2C3D4', region: 'JKG', name: 'Meadow' });
   const companion = { closed: false, contacts: async () => [
-    { publicKey: `4AC61A7F${'1'.repeat(56)}`, type: 2, name: 'Gisebo', hops: 1 },
+    { publicKey: `A1B2C3D4${'1'.repeat(56)}`, type: 2, name: 'Meadow', hops: 1 },
     { publicKey: `F00DF00D${'2'.repeat(56)}`, type: 2, name: 'Hill', hops: 2 },
     { publicKey: `C0FFEE00${'3'.repeat(56)}`, type: 1, name: 'A phone', hops: 0 },
   ] };

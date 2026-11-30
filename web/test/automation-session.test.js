@@ -13,7 +13,7 @@ import { areasTable, fakeBeacon, fakeClock, fakeJobs, memStores, OWNER, settle }
 test('follows the key, publishes the snapshot and what discovery added', async () => {
   const clock = fakeClock();
   const stores = memStores(clock);
-  const jobs = fakeJobs(stores, { '*alive': [{ key: `4AC61A7F${'1'.repeat(56)}`, name: 'Gisebo', region: 'se-jkp' }] });
+  const jobs = fakeJobs(stores, { '*alive': [{ key: `A1B2C3D4${'1'.repeat(56)}`, name: 'Meadow', region: 'se-jkp' }] });
   let status = { exists: true, locked: true, publicKeyHex: OWNER };
   const keyListeners = new Set();
   const messages = [];
@@ -48,14 +48,14 @@ test('follows the key, publishes the snapshot and what discovery added', async (
   await clock.advance(0);
   s = automationState();
   assert.equal(s.unlocked, true);
-  assert.deepEqual(s.discovery.last.added.map((a) => a.name), ['Gisebo']);
+  assert.deepEqual(s.discovery.last.added.map((a) => a.name), ['Meadow']);
   assert.ok(seen.includes('nodes'));
   assert.equal(messages.length, 1);
-  assert.match(messages[0].text, /disc\.added .*Gisebo/);
+  assert.match(messages[0].text, /disc\.added .*Meadow/);
 
   await messages[0].opts.actions[0].run();
   await settle();
-  assert.equal(await stores.devices.get('4AC61A7F'), undefined);
+  assert.equal(await stores.devices.get('A1B2C3D4'), undefined);
   assert.equal(automationState().discovery.canUndo, false);
 
   const again = await lookNow();

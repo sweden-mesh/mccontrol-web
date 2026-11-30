@@ -31,7 +31,7 @@ function fakeStorage() {
 test('unlock: where the address leads, and which step a status calls for', () => {
   assert.deepEqual(unlockTarget([]), { replace: false, next: null });
   assert.deepEqual(unlockTarget(['replace']), { replace: true, next: '#/key' });
-  assert.deepEqual(unlockTarget(['to', 'node', '4AC61A7F']), { replace: false, next: '#/node/4AC61A7F' });
+  assert.deepEqual(unlockTarget(['to', 'node', 'A1B2C3D4']), { replace: false, next: '#/node/A1B2C3D4' });
   assert.deepEqual(unlockTarget(['to', 'groups', 'my group']), { replace: false, next: '#/groups/my%20group' });
   assert.deepEqual(unlockTarget(['to', 'unlock']), { replace: false, next: '#/' }, 'never back to itself');
   const s = (o) => ({ exists: true, locked: false, backup: null, ...o });
@@ -202,7 +202,7 @@ test('key session: one keyring for the page, the header state, holds and unlock 
   stop();
   assert.ok(seen.includes(true) && seen.includes(false));
   assert.deepEqual(shellState({ exists: false }), { status: 'none', publicKeyHex: null });
-  assert.equal(unlockHash('node/4AC61A7F'), '#/unlock/to/node/4AC61A7F');
+  assert.equal(unlockHash('node/A1B2C3D4'), '#/unlock/to/node/A1B2C3D4');
   assert.equal(unlockHash(''), '#/unlock');
 });
 

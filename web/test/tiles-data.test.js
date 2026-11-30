@@ -49,9 +49,9 @@ test('the list puts what needs attention first, then by name', () => {
 });
 
 test('search matches name, id and firmware, ignoring case; never a region (IATA-2)', () => {
-  const d = { node: '4AC61A7F', name: 'Gisebo', region: 'JKG', ver: 'v1.11.0-lou-18' };
-  for (const q of ['gis', '4ac6', 'LOU-18', '', '  ']) assert.ok(matches(d, q), q);
-  assert.ok(!matches(d, 'torpa'));
+  const d = { node: 'A1B2C3D4', name: 'Meadow', region: 'JKG', ver: 'v1.11.0-lou-18' };
+  for (const q of ['mea', 'a1b2', 'LOU-18', '', '  ']) assert.ok(matches(d, q), q);
+  assert.ok(!matches(d, 'ridge'));
   assert.ok(!matches(d, 'jkg'));
 });
 
@@ -169,13 +169,13 @@ test('the lakes and the coast: small, Sweden only, Vättern near Jönköping (W-
 
 test('the map model: my nodes by key prefix, neighbour links once, companions left out', () => {
   const rows = [
-    { id: 'a', publicKey: '4ac61a7f00', lat: 57.7, lng: 14.1, neighborIds: ['b', 'c', 'z'] },
-    { id: 'b', publicKey: 'fd70036900', lat: 57.8, lng: 14.2, neighborIds: ['a'] },
+    { id: 'a', publicKey: 'a1b2c3d400', lat: 57.7, lng: 14.1, neighborIds: ['b', 'c', 'z'] },
+    { id: 'b', publicKey: 'c4d5e6f700', lat: 57.8, lng: 14.2, neighborIds: ['a'] },
     { id: 'c', publicKey: 'aa00000000', lat: 57.6, lng: 14.0, neighborIds: [] },
     { id: 'd', publicKey: 'bb00000000', lat: 0, lng: 0 },
     { id: 'e', publicKey: 'cc00000000', lat: 57.65, lng: 14.05, nodeTypeName: 'companion' },
   ];
-  const m = mapModel([{ node: '4AC61A7F' }, { node: 'FD700369' }, { node: '65C1D12C' }], rows);
+  const m = mapModel([{ node: 'A1B2C3D4' }, { node: 'C4D5E6F7' }, { node: '9E8F7A6B' }], rows);
   assert.deepEqual(m.mine.map((x) => x.node?.id ?? null), ['a', 'b', null]);
   assert.equal(m.mine[0].neighbours, 3);
   assert.deepEqual(m.others.map((o) => o.id), ['c']);
@@ -245,7 +245,7 @@ test('registration as a STATUS line', async () => {
 });
 
 test('RESULTS: the shared start of the names, cut at a separator, so a narrow column tells them apart', () => {
-  assert.equal(sharedPrefix(['SE-JKG-Ekbacken', 'SE-JKG-Torpa', 'SE-JKG-Kvarnberget']), 'SE-JKG-');
+  assert.equal(sharedPrefix(['SE-JKG-Ekbacken', 'SE-JKG-Ridge', 'SE-JKG-Kvarnberget']), 'SE-JKG-');
   assert.equal(sharedPrefix(['SE-JKG-Habo-D21C', 'SE-JKG-Habo-E630']), 'SE-JKG-Habo-');
   assert.equal(sharedPrefix(['SE-JKG-Habo', 'SE-JKP-Lekeryd']), 'SE-');
   assert.equal(sharedPrefix(['Kvarnen', 'Kvarnberget']), '');        // no separator: nothing cut

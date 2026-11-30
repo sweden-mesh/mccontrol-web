@@ -71,6 +71,6 @@ test('only Light is a light scheme', () => {
 });
 
 test('a public key shortened for the header', () => {
-  assert.equal(shortKey('4ac61a7f00112233445566778899aabbccddeeff00112233445566778899e2a1'), '4AC61A7F…E2A1');
+  assert.equal(shortKey('a1b2c3d4cf176612d591aa06685843ad4d1b3d79e84bbc3cd5cc49fc0605b6fc'), 'A1B2C3D4…B6FC');
   assert.equal(shortKey(null), '');
 });

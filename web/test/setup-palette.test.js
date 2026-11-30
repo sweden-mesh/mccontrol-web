@@ -75,8 +75,8 @@ test('palette: the command lines, the target and its address', () => {
   assert.equal(new Set(commandLines(table).map((x) => x.command.text)).size, table.length, 'every command is there');
 
   assert.equal(targetFor({}), '-');
-  assert.equal(targetFor({ selected: '4AC61A7F' }), 'n:4AC61A7F');
-  assert.equal(targetFor({ selected: '4AC61A7F', tagged: ['AB', 'CD'] }), 'n:AB,CD', 'tagged wins');
+  assert.equal(targetFor({ selected: 'A1B2C3D4' }), 'n:A1B2C3D4');
+  assert.equal(targetFor({ selected: 'A1B2C3D4', tagged: ['AB', 'CD'] }), 'n:AB,CD', 'tagged wins');
   assert.deepEqual(parseTarget('n:ab,CD'), { kind: 'nodes', ids: ['AB', 'CD'] });
   assert.deepEqual(parseTarget('g:roof:2'), { kind: 'group', id: 'roof:2' });
   assert.deepEqual(parseTarget('a:SE-JKP'), { kind: 'area', area: 'se-jkp' });

@@ -2,14 +2,14 @@
  "_note": "Captured from beacon.meshcore-jkp.se for the tests and the smoke run; keys are API paths. capturedAt is epoch ms; the smoke server moves every time by (now - capturedAt).",
  "capturedAt": 1794899951584,
  "paths": {
-  "/nodes?pubkeyPrefix=13b58595&limit=2": {
+  "/nodes?pubkeyPrefix=1d5e6f7a&limit=2": {
    "items": [
     {
      "id": "a05e153e-1c53-4469-8366-9b7ca487b154",
-     "publicKey": "13b58595d141b1ab02a7fd0fb4f2fae3e7d895a1416ca672e14ce53287ed40fb",
+     "publicKey": "1d5e6f7ad70296c62af03985f03556637e94d499b137ae9daec0c67d1b6b3f91",
      "nodeType": 2,
      "nodeTypeName": "repeater",
-     "name": "SE-JKP-TORPA7TYU",
+     "name": "SE-JKP-RIDGE7TYU",
      "isObserver": true,
      "observerId": "dd10ee9d-96bf-4300-9685-68234de12317"
     }
@@ -18,7 +18,7 @@
   "/observers/dd10ee9d-96bf-4300-9685-68234de12317": {
    "id": "dd10ee9d-96bf-4300-9685-68234de12317",
    "displayName": "SE-JKP-7TYUobserv",
-   "publicKey": "13b58595d141b1ab02a7fd0fb4f2fae3e7d895a1416ca672e14ce53287ed40fb",
+   "publicKey": "1d5e6f7ad70296c62af03985f03556637e94d499b137ae9daec0c67d1b6b3f91",
    "hardwareModel": "Heltec V4.3 OLED",
    "firmwareVersion": "v1.18.0.1-observer-a714b38",
    "batteryLevel": 4.174,

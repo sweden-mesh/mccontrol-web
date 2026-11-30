@@ -24,7 +24,7 @@ const GOOD = Object.freeze({
   'region home': ' home is se-jkp',
   'region default': ' default scope is se',
   'get flood.max.unscoped': '> 16',
-  'get name': '> SE-JKP-Gisebo',
+  'get name': '> SE-JKP-Meadow',
   'get mqtt.iata': '> JKG',
 });
 const check = (over = {}) => findings(SAMPLE, JKP, readValues({ ...GOOD, ...over }));
@@ -138,9 +138,9 @@ test('advice: missing or extra regions, another default region, the flood limit,
   assert.deepEqual(one(list, 'name').mend, ['set name SE-JKP-Kilallen-bb12']);
   assert.equal(one(check({ 'region list allowed': '*,eu,europe,se,se-jkp,se-sth' }), 'regions').verdict, 'advice', 'extra alone');
   assert.equal(one(check({ 'region list allowed': '*,eu,europe,se,se-jkp,se0680' }), 'regions').verdict, 'ok', 'a municipality region is no extra');
-  assert.equal(nameOk(SAMPLE.counties[JKP], 'SE06-Gisebo'), true);
+  assert.equal(nameOk(SAMPLE.counties[JKP], 'SE06-Meadow'), true);
   assert.equal(nameOk(SAMPLE.counties[JKP], 'SE-JKP-'), false);
-  assert.equal(suggestName(SAMPLE.counties[JKP], 'Gisebo'), 'SE-JKP-Gisebo');
+  assert.equal(suggestName(SAMPLE.counties[JKP], 'Meadow'), 'SE-JKP-Meadow');
 });
 
 test('a setting this firmware lacks or that went unanswered is never a fault and never mended', () => {
@@ -151,14 +151,14 @@ test('a setting this firmware lacks or that went unanswered is never a fault and
 
 test('the mend: the ticked findings only, regions before the home, one region save, the owner\'s own name', () => {
   const list = check({
-    'get path.hash.mode': '> 0', 'region home': ' home is *', 'region list allowed': 'se', 'get flood.max.unscoped': '> 64', 'get name': '> Gisebo',
+    'get path.hash.mode': '> 0', 'region home': ' home is *', 'region list allowed': 'se', 'get flood.max.unscoped': '> 64', 'get name': '> Meadow',
   });
   assert.deepEqual(mendCommands(list), ['region put eu', 'region put se-jkp se', 'region home se-jkp', 'region save', 'set path.hash.mode 2'],
     'faults only, by default; the home\'s missing parents put first');
-  const all = mendCommands(list, { picked: new Set(['regions', 'home_region', 'path_hash_mode', 'flood_max_unscoped', 'name']), name: 'SE-JKP-Gisebo-2' });
+  const all = mendCommands(list, { picked: new Set(['regions', 'home_region', 'path_hash_mode', 'flood_max_unscoped', 'name']), name: 'SE-JKP-Meadow-2' });
   assert.deepEqual(all, [
     'region allowf *', 'region put eu', 'region put europe eu', 'region put se-jkp se', 'region home se-jkp', 'region save',
-    'set path.hash.mode 2', 'set flood.max.unscoped 16', 'set name SE-JKP-Gisebo-2',
+    'set path.hash.mode 2', 'set flood.max.unscoped 16', 'set name SE-JKP-Meadow-2',
   ]);
   assert.equal(all.filter((c) => c === 'region save').length, 1);
   assert.deepEqual(mendCommands(list, { picked: new Set(['flood_max_unscoped']) }), ['set flood.max.unscoped 16'], 'no save without a region command');

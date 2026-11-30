@@ -32,7 +32,7 @@ const ring = () => ({ handle: () => owner, hold: () => () => {}, touch() {} });
 
 async function setup({ ver = LOU19, key = K, device = {}, companion = {}, broker = {}, connected = true } = {}) {
   const stores = openStores(memoryDb(), 'C'.repeat(64));
-  await stores.devices.add({ node: K, key, region: 'JKG', name: 'loutest' });
+  await stores.devices.add({ node: K, key, region: 'JKG', name: 'mast' });
   await stores.devices.update(N, { ver, ...device });
   const fake = fakeCompanion({ ownerKey: owner.publicKeyHex, contacts: { [K]: 1 }, region: rules.meshOnly(ver) ? 'mesh' : 'JKG', ...companion });
   const radio = connected ? await openCompanion(fake.link) : null;
@@ -44,7 +44,7 @@ async function setup({ ver = LOU19, key = K, device = {}, companion = {}, broker
 }
 
 test('the auto road: mesh only, a mesh-only command, not heard for N minutes; otherwise MQTT', () => {
-  const d = (x) => ({ node: N, key: K, region: 'JKG', name: 'loutest', ver: LOU19, ...x });
+  const d = (x) => ({ node: N, key: K, region: 'JKG', name: 'mast', ver: LOU19, ...x });
   const pick = (device, command, extra = {}) => chooseRoad(rules, { device, command, via: 'auto', now: NOW, ...extra });
   assert.deepEqual(pick(d({ ver: ONLY }), 'ver'), { road: 'mesh', why: { code: 'meshOnly', vars: {} } });
   assert.equal(pick(d({}), 'set wifi.ssid HomeNet').why.code, 'meshCommand');
@@ -64,7 +64,7 @@ test('the auto road: mesh only, a mesh-only command, not heard for N minutes; ot
 });
 
 test('checks by road: the allowance, mesh-only refusals, 59 bytes, the whole key, the firmware', () => {
-  const dev = { node: N, key: K, region: 'JKG', name: 'loutest', ver: LOU19 };
+  const dev = { node: N, key: K, region: 'JKG', name: 'mast', ver: LOU19 };
   assert.equal(blocker(rules, { command: 'set wifi.ssid HomeNet', device: dev }).code, 'denied');
   assert.equal(blocker(rules, { command: 'set wifi.ssid HomeNet', device: dev, road: 'mesh' }), null);
   assert.equal(blocker(rules, { command: 'set wifi.ssid HomeNet', device: dev, road: 'auto' }), null);

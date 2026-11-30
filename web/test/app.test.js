@@ -13,7 +13,7 @@ const sv = JSON.parse(readFileSync(new URL('../i18n/sv.json', import.meta.url), 
 test('the hash: the board, a modal, an old route, an in-page anchor', () => {
   for (const h of ['', '#']) assert.deepEqual(parseHash(h, isModal), { kind: 'board' });
   assert.deepEqual(parseHash('#/', isModal), { kind: 'legacy', hash: '' });
-  assert.deepEqual(parseHash('#node/4AC61A7F', isModal), { kind: 'modal', name: 'node', args: ['4AC61A7F'] });
+  assert.deepEqual(parseHash('#node/A1B2C3D4', isModal), { kind: 'modal', name: 'node', args: ['A1B2C3D4'] });
   assert.deepEqual(parseHash('#setup/groups/my%20group', isModal), { kind: 'modal', name: 'setup', args: ['groups', 'my group'] });
   assert.deepEqual(parseHash('#main', isModal), { kind: 'other' });
   assert.deepEqual(parseHash('#/nodes', isModal), { kind: 'legacy', hash: '#nodes' });
@@ -21,10 +21,10 @@ test('the hash: the board, a modal, an old route, an in-page anchor', () => {
 
 test('every old route lands somewhere sensible', () => {
   const cases = {
-    '#/': '', '#/nodes': '#nodes', '#/node/4AC61A7F': '#node/4AC61A7F', '#/send': '#send',
-    '#/history': '#history', '#/history/4AC61A7F': '#history/4AC61A7F', '#/help': '#help',
+    '#/': '', '#/nodes': '#nodes', '#/node/A1B2C3D4': '#node/A1B2C3D4', '#/send': '#send',
+    '#/history': '#history', '#/history/A1B2C3D4': '#history/A1B2C3D4', '#/help': '#help',
     '#/help/codes': '#help/codes', '#/unlock': '#unlock', '#/unlock/to/node/AB': '#unlock/to/node/AB',
-    '#/unlock/replace': '#unlock/replace', '#/stats/13B58595': '#stats/13B58595',
+    '#/unlock/replace': '#unlock/replace', '#/stats/1D5E6F7A': '#stats/1D5E6F7A',
     '#/key': '#setup/key', '#/settings': '#setup/settings', '#/setup': '#setup/node',
     '#/groups': '#setup/groups', '#/groups/a%20b': '#setup/groups/a%20b', '#/sets': '#setup/sets',
     '#/no-such-page': '#notfound',
