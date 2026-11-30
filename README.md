@@ -25,6 +25,8 @@ identity or radio; the command key changes only by `rekey`, signed by the key in
   (`get path.hash.mode` → `2 · 3 bytes per hop…`).
 - **Reach a repeater that has no Wi-Fi.** Through one of your own Wi-Fi repeaters as a relay, or
   through your companion radio. You pick the relay and the route; a flood asks first.
+- **Give a keyless repeater its first key.** Log in to it as its admin through your companion, once,
+  and put the page's key on it (lou-20 and later). The admin password is sent once and never kept.
 - **Mend one that fell off MQTT.** Over the radio you may set its Wi-Fi, switch its command
   connection back on and set a clock that fell behind.
 - **Update its firmware.** "Update now" asks the node whether an update fits and then lets it

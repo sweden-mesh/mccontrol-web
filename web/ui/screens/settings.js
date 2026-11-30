@@ -81,7 +81,9 @@ export function renderConnections(ctx) {
     block('companion-title', t('companion.title'), h('p', {}, t('companion.lede')),
       companionControl(ctx),
       h('p', {}, h('a', { href: '#help/mesh' }, t('road.help')))),
-    block('mesh-find-title', t('mesh.find.title'), ...meshFindBlock(ctx)));
+    block('mesh-find-title', t('mesh.find.title'), ...meshFindBlock(ctx)),
+    block('firstkey-block-title', t('firstkey.title'), h('p', {}, t('firstkey.setupLede')),
+      h('p', {}, h('a', { href: '#firstkey', class: 'button' }, t('firstkey.open')))));
 }
 
 // Setup's "Warnings" tab: when a node is listed as needing attention, and when the auto road

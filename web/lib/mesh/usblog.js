@@ -19,6 +19,10 @@ export function hexAscii(u8) {
   return `${b.map((x) => x.toString(16).padStart(2, '0')).join(' ')} | ${b.map((x) => (x >= 0x20 && x < 0x7f ? String.fromCharCode(x) : '.')).join('')}`;
 }
 
+// An admin login (CMD_SEND_LOGIN, 26) to the companion, bare or in its '<' len len serial frame: it
+// carries the node's admin password, which never lands in the capture (W-45).
+export const isLogin = (u8) => Boolean(u8?.length) && (u8[0] === 26 || (u8[0] === 0x3c && u8.length > 3 && u8[3] === 26));
+
 export function createUsbLog({ enabled = false, now = () => Date.now(), max = 5000 } = {}) {
   const lines = [];
   const listeners = new Set();
@@ -35,7 +39,9 @@ export function createUsbLog({ enabled = false, now = () => Date.now(), max = 50
       for (const fn of listeners) { try { fn(); } catch { /* a panel gone */ } }
     },
     bytes(dir, u8) {
-      if (log.enabled) log.add(dir === 'in' ? 'in' : 'out', `${u8.length} B  ${hexAscii(u8)}`);
+      if (!log.enabled) return;
+      if (dir !== 'in' && isLogin(u8)) { log.add('out', `${u8.length} B  an admin login, the password not shown`); return; }
+      log.add(dir === 'in' ? 'in' : 'out', `${u8.length} B  ${hexAscii(u8)}`);
     },
     text() {
       const head = [`mccontrol USB capture, ${new Date().toISOString()}`,

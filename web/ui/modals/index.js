@@ -12,6 +12,7 @@ import * as unlock from '../screens/unlock.js';
 import * as help from '../screens/help.js';
 import * as stats from '../screens/stats.js';
 import * as notfound from '../screens/notfound.js';
+import * as firstkey from '../screens/key-first.js';
 import * as neighbours from '../standard/neighbours.js';
 import { setupModal } from './setup.js';
 import { nodeModal } from '../tiles/node.js';
@@ -38,6 +39,8 @@ export const MODALS = [
   // #neighbours/<id>: the standard layout's Neighbours dialog (W-29f), reading only.
   { name: 'neighbours', title: neighbours.title, render: fromScreen(neighbours), closedby: 'any' },
   { name: 'notfound', title: notfound.title, render: fromScreen(notfound, 'notfound'), closedby: 'any' },
+  // #firstkey: a keyless node's first key over an admin login through the companion (W-45); a form.
+  { name: 'firstkey', title: firstkey.title, render: fromScreen(firstkey) },
   setupModal,
   runModal,
 ];
