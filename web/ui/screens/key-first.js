@@ -177,7 +177,7 @@ export function render(ctx) {
   async function done(planeReply) {
     const key = job.node;
     const name = contacts?.find((c) => c.publicKey === key)?.name || key.slice(0, 8);
-    const out = [line(t('firstkey.done'))];
+    const out = [h('p', { role: 'status' }, h('strong', {}, t('firstkey.done')))];
     try {
       const d = await addMeshNode({ node: key.slice(0, 8), key, name });
       const svc = await services(keyStatus().publicKeyHex);
