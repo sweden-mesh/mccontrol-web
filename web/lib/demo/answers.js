@@ -22,6 +22,11 @@ export function newState(world, n) {
       'mqtt.status': 'on', 'mqtt.packets': 'on', 'mqtt.raw': 'off', 'mqtt.neighbors': 'on', 'mqtt.iata': 'JKG', 'mqtt.interval': '300',
       'relay': n.kind === 'relay' ? 'own' : 'off', 'relay.guest': '10', 'cmd': 'on demo.invalid', 'cmd.mesh': 'auto, closed: the command server is reachable', 'alive.interval': '15',
       'announce.low': '3600', 'announce.critical': '3400',
+      cutoff: 'on, stop 3400 mV, resume 3700 mV, battery 3912 mV', 'cutoff.stop': '3400', 'cutoff.resume': '3700',
+      watchdog: '30 min at least, limit now 90 min, nothing heard for 2 min, 0 radio resets',
+      'advert.spread': '60', 'advert.limit': 'off', 'clock.mesh': 'on, 0 times',
+      retx: 'dups 0, stretch 0.0, window 60 s, channel 41 per mille busy, 0 dropped',
+      'retx.dups': '0', 'retx.stretch': '0', 'retx.window': '60',
     },
     switches: { powersaving: 'off', gps: 'off' },
     regions: { home: DEMO_REGION, default: 'se', list: ['*', DEMO_REGION, 'se'] },
@@ -57,7 +62,7 @@ const READS = {
 };
 
 export const KNOWN = Object.freeze([...Object.keys(READS), 'get', 'set', 'set name', 'region put', 'region allowf', 'region denyf', 'region remove',
-  'region default', 'region home', 'powersaving', 'gps', 'reboot', 'clkreboot', 'ota update', 'trigger test', 'trigger private', 'neighbor.remove', 'advert', 'advert.zerohop']);
+  'region default', 'region home', 'powersaving', 'gps', 'reboot', 'clkreboot', 'ota update', 'trigger test', 'trigger private', 'neighbor.remove', 'advert', 'advert.zerohop', 'filter', 'filter add', 'filter on', 'filter dry', 'filter del', 'filter clear']);
 
 export function answer(state, command, ctx) {
   const text = String(command || '').trim().replace(/\s+/g, ' ');
@@ -94,5 +99,19 @@ export function answer(state, command, ctx) {
   // answered for the roads that admit them.
   if (verb === 'trigger') return ok('OK');
   if (verb === 'neighbor.remove' && name) return ok('OK');
+  // lou-21: the forwarding filter, a new rule a dry run.
+  if (verb === 'filter') {
+    state.filter ??= [];
+    if (!name) return ok(state.filter.length ? state.filter.map((r, i) => `${i + 1} ${r.on ? 'on' : 'dry'} 0`).join(', ') : 'no rules');
+    if (name === 'add' && value) { state.filter.push({ text: value, on: false }); return ok(`OK - rule ${state.filter.length}, dry run: ${value}`); }
+    if (name === 'clear') { state.filter = []; return ok('OK'); }
+    const n = Number(value) - 1;
+    if (['on', 'dry', 'del'].includes(name) && state.filter[n]) {
+      if (name === 'del') state.filter.splice(n, 1); else state.filter[n].on = name === 'on';
+      return ok('OK');
+    }
+    return ok('Err - use: filter, filter <n>, filter add <conditions>, filter on|dry|del <n>, filter clear');
+  }
+  if (/^time [0-9]{10}$/.test(text)) return ok('OK - clock forward 0 s');
   return ok(UNKNOWN);
 }

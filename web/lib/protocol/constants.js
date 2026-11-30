@@ -30,4 +30,6 @@ export const TOKEN = Object.freeze({ username_prefix: 'v1_', lifetime_secs: 8640
 export const MESH = Object.freeze({
   subtype: 0xc1, cmd_send_anon_req: 57, max_command: 59, head: 73, response_head: 9,
   mesh_only_region: 'mesh', clock_set_from: 1735689600,
+  road: 'the lou-19 mesh road (sub-type 0xC1), which lou-20 also takes and lou-21 refuses; '
+    + 'the 0xC2 road of lou-20 and later is in vectors/mcc3-vectors.json (constants, mesh_requests)',
 });
