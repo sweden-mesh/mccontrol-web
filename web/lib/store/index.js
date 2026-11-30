@@ -26,6 +26,11 @@
 //                  verified: true | false | null, note, road: 'mqtt' | 'mesh' | 'relay', advice: [word],
 //                  tookMs | null (from sending to the answer or to giving up; null on older events) }. Silence is code
 //                  null with no reply. An event from before the mesh road (W-16) went over MQTT.
+//   reading        id = KEY ':' arrival (10 digits) ':' kind ':' boot '.' sequence (W-65g): one point of
+//                  the command server's sealed history, opened here. { node (KEY), arrival (the server's
+//                  clock, Unix seconds), kind 'A' alive | 'M' announce | 'O' offline, and for A and M
+//                  boot, sequence, uptime, clock, batteryMv (null: no reading) }. The same point fetched
+//                  twice lands on the same id. The newest arrival asked about is meta 'readings.<KEY>'.
 //   meta           id = a name ('lastVisit', 'releases'); value. The owner's node book (W-42):
 //                  'book.state' { doc (the last merge, with the owner's adds and removals since),
 //                  lastCounter, lastSync, lastWrite (Unix seconds), dirty }, 'book.enabled' (absent: on),
@@ -370,6 +375,39 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
     },
   });
 
+  // -- readings: the command server's sealed history, opened (W-65g) ---------------------------
+
+  const pad10 = (t) => String(Math.max(0, Math.floor(t))).padStart(10, '0');
+  const nodeKeyOf = (key) => {
+    const k = String(key || '').toUpperCase();
+    if (!KEY.test(k)) throw new Error('A public key is 64 hex characters.');
+    return k;
+  };
+  const readings = Object.freeze({
+    idOf: (p) => `${p.node}:${pad10(p.arrival)}:${p.kind}:${p.kind === 'O' ? '' : `${p.boot}.${p.sequence}`}`,
+    // The newest arrival asked about for this node (any record, opened or not), or null.
+    async cursor(key) { return (await meta.get(`readings.${nodeKeyOf(key)}`)) ?? null; },
+    // Keep `points` (one transaction) and move the cursor forward to `seenTo`.
+    async add(key, points, seenTo = null) {
+      const k = nodeKeyOf(key);
+      const rows = points.map((p) => ({ ...p, node: k, owner: me, id: readings.idOf({ ...p, node: k }) }));
+      if (rows.length) await db.putAll('readings', rows);
+      const was = await readings.cursor(k);
+      if (seenTo !== null && (was === null || seenTo > was)) await meta.set(`readings.${k}`, seenTo);
+    },
+    // Oldest first, arrival from..to inclusive (Unix seconds).
+    list: (key, from = 0, to = 0xffffffff) => {
+      const k = nodeKeyOf(key);
+      return db.range('readings', me, `${k}:${pad10(from)}`, `${k}:${pad10(to)}:\uffff`);
+    },
+    // Forget what arrived before `before` (Unix seconds); returns how many.
+    async prune(key, before) {
+      const old = await readings.list(key, 0, before - 1);
+      for (const r of old) await db.remove('readings', me, r.id);
+      return old.length;
+    },
+  });
+
   // -- the owner's node book (W-42) --------------------------------------------------------------
   // What this browser keeps of it: the last merge with the owner's adds and removals since, and
   // whether it is on. The sync itself is lib/book/sync.js.
@@ -413,7 +451,7 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
     on(fn) { bookListeners.add(fn); return () => bookListeners.delete(fn); },
   });
 
-  return Object.freeze({ owner: me, devices, groups, sets, history, meta, book, stores: STORES });
+  return Object.freeze({ owner: me, devices, groups, sets, history, meta, book, readings, stores: STORES });
 }
 
 // What an event says: 'ok', 'refused', 'silent' (no answer), 'forged' (a bad signature), or

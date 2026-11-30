@@ -13,7 +13,8 @@
 //
 // `connect` replaces createMqttClient (tests pass a fake broker). Nothing here is sent without a
 // call to sendMcc3 or forwardMcc3, or a write of the owner's book (withBook, writeBook), which goes
-// to the command server only, never on the air; scanAlive and readBook only subscribe and read.
+// to the command server only, never on the air; scanAlive and readBook only subscribe and read, and
+// fetchHistory publishes only a request to the command server (mcc/hist/<RID>), never on the air.
 import { throwawayKey } from '../key/handle.js';
 import { makeResult } from './results.js';
 import { DEFAULT_TTL_SECS, NODE_HEX_LEN } from './constants.js';
@@ -29,6 +30,10 @@ import {
 import { fromHex, toHex } from '../bytes.js';
 import { nodeKey } from './topics.js';
 import { WAIT_RETAINED_SECS, openBook, topic as bookTopic } from './book.js';
+import {
+  HistoryError, KIND_ALIVE, KIND_ANNOUNCE, KIND_OFFLINE, MAX_KEYS, decodeChunk, encodeRequest, parseRecord,
+  replyTopic as historyReplyTopic, requestTopic as historyRequestTopic,
+} from './history.js';
 
 const nowSecs = () => Math.floor(Date.now() / 1000);
 
@@ -288,3 +293,134 @@ export async function withBook({ config, handle, connect, waitSecs = WAIT_RETAIN
 export const readBook = ({ lastCounter = null, ...opts }) => withBook(opts, (b) => b.read({ lastCounter }));
 
 export const writeBook = ({ payload, ...opts }) => withBook(opts, (b) => b.write(payload));
+
+// -- the command server's sealed history (W-65g) -----------------------------------------------
+
+// One history record opened as the live message would be: { arrival, kind: 'A' | 'M' | 'O', boot,
+// sequence, uptime, clock, batteryMv } (an offline mark has arrival and kind only), or null for one
+// that does not open: another owner's node, or altered. `key` is the node the chunk was asked for;
+// an announce must name it, carry this command key's owner tag and the node's own signature, and
+// open under K_malive. `secrets` as openAliveWith's.
+export function openRecordWith(handle, secrets, key, rec) {
+  const { arrival, kind, payload } = rec;
+  if (kind === KIND_OFFLINE) return { arrival, kind: 'O' };
+  if (kind === KIND_ALIVE) {
+    const [state, f] = openAliveWith(handle, secrets, key, payload);
+    if (state !== 'ours') return null;
+    return { arrival, kind: 'A', boot: f.boot, sequence: f.sequence, uptime: f.uptime, clock: f.clock, batteryMv: f.battery_mv ?? null };
+  }
+  if (kind !== KIND_ANNOUNCE) return null;
+  if (toHex(payload.subarray(1, 33), true) !== key) return null;
+  if (!announceIsFor(handle.publicKeyHex, payload) || !announceSignatureOk(payload)) return null;
+  if (!secrets[key]) secrets[key] = toHex(handle.sharedSecret(key), true);
+  try {
+    const f = openAnnounceBody(maliveKey(fromHex(secrets[key]), key), handle.publicKeyHex, payload);
+    return { arrival, kind: 'M', boot: f.boot, sequence: f.sequence, uptime: f.uptime, clock: f.clock, batteryMv: f.battery_mv || null };
+  } catch (e) {
+    if (e instanceof Refused || e instanceof Mcc3Error) return null;
+    throw e;
+  }
+}
+
+// The command server refused the subscription to `mcc/h/<RID>`: it keeps no history (one without
+// W-65d). Nothing was published.
+export class HistoryRefused extends Error {
+  constructor(message) { super(message); this.name = 'HistoryRefused'; this.code = 'history-refused'; }
+}
+
+// How many requests one fetchHistory may publish: the first, and the asks again after a cut. The
+// server allows a login 60 an hour.
+export const HISTORY_MAX_REQUESTS = 8;
+
+// Ask the command server for the records of `wants` ([{ key, start }]: what arrived at or after
+// `start`, Unix seconds) on one connection: subscribe the exact `mcc/h/<RID>` first, then publish
+// each request, not retained, on `mcc/hist/<RID>` (keys of the same start together, 32 at most),
+// and read its chunks until the one flagged last. A chunk flagged cut is asked again: the key it
+// stopped in from its last arrival (a record met twice at that second is kept once), the keys after
+// it from their start. An ask that brought nothing new ends it.
+//
+// Resolves to { records: { KEY: [{ arrival, kind, payload }] } unopened, oldest first; seen: { KEY:
+// newest arrival of any record, opened or not }; dropped: records and chunks not of the format;
+// cut: the server's cap (or HISTORY_MAX_REQUESTS) left something out; complete: no answer went
+// quiet for `waitSecs` before its last chunk }. A chunk for a key not asked about is dropped. A
+// server that refuses the subscription is a HistoryRefused, and nothing is published.
+export async function fetchHistory({ config, wants, connect, waitSecs = 20, signal, maxRequests = HISTORY_MAX_REQUESTS }) {
+  const { rid } = session();
+  const reply = historyReplyTopic(rid);
+  const records = {};
+  const seen = {};
+  const edge = {};                                       // KEY -> hex of the records at seen[KEY]
+  let dropped = 0;
+  let cut = false;
+  let complete = true;
+  let got = [];
+  const onMessage = (msgTopic, bytes) => {
+    if (msgTopic !== reply) return;
+    try { got.push(decodeChunk(bytes)); } catch { dropped += 1; }
+  };
+  // [{ start, keys }]: each wanted key once, grouped by start, at most 32 keys a request.
+  const queue = [];
+  for (const { key, start } of wants) {
+    const k = nodeKey(key || '');
+    if (!k) throw new Mcc3Error('history is asked for by the node\'s whole public key (64 hex)');
+    let q = queue.find((x) => x.start === start && x.keys.length < MAX_KEYS);
+    if (!q) queue.push(q = { start, keys: [] });
+    if (!q.keys.includes(k)) q.keys.push(k);
+  }
+  const keep = (k, r, raw) => {
+    const hex = toHex(raw);
+    if (r.arrival === seen[k]) {
+      if (edge[k].has(hex)) return false;
+      edge[k].add(hex);
+    } else if (seen[k] === undefined || r.arrival > seen[k]) {
+      seen[k] = r.arrival;
+      edge[k] = new Set([hex]);
+    }
+    (records[k] ||= []).push(r);
+    return true;
+  };
+  const whole = () => {
+    const last = got.find((c) => c.last);
+    return Boolean(last) && new Set(got.map((c) => c.number)).size === last.number + 1;
+  };
+  const client = await connectPlane(config, { connect, onMessage });
+  try {
+    const granted = await client.subscribe([{ topic: reply, qos: 1 }]);
+    if (granted?.[0] === SUBACK_FAILURE) throw new HistoryRefused(`${config.broker} keeps no history`);
+    let asked = 0;
+    while (queue.length && asked < maxRequests && !signal?.aborted) {
+      const { start, keys } = queue.shift();
+      got = [];
+      asked += 1;
+      await client.publish(historyRequestTopic(rid), encodeRequest(start, keys), { qos: 1 });
+      // Quiet for waitSecs: given up. Each chunk that comes starts the wait again.
+      for (let n = -1; !whole() && got.length !== n && !signal?.aborted;) {
+        n = got.length;
+        await waitFor(waitSecs, () => whole() || got.length !== n, () => [], null, { signal });
+      }
+      if (!whole()) { complete = false; break; }
+      const chunks = [...new Map(got.map((c) => [c.number, c])).values()].sort((a, b) => a.number - b.number);
+      let fresh = 0;
+      let stopped = null;
+      for (const c of chunks) {
+        if (!keys.includes(c.key)) continue;             // the zero key of an empty answer, or a key not asked about
+        stopped = c.key;
+        for (const raw of c.records) {
+          let r;
+          try { r = parseRecord(raw); } catch (e) { if (e instanceof HistoryError) { dropped += 1; continue; } throw e; }
+          if (r.arrival >= start && keep(c.key, r, raw)) fresh += 1;
+        }
+      }
+      if (!chunks[chunks.length - 1].cut) continue;
+      if (!fresh) { cut = true; break; }                 // the cap left nothing for this ask
+      const rest = keys.slice(stopped ? keys.indexOf(stopped) + 1 : 0);
+      if (rest.length) queue.unshift({ start, keys: rest });
+      if (stopped) queue.unshift({ start: seen[stopped] ?? start, keys: [stopped] });
+    }
+    if (queue.length && complete) cut = true;
+  } finally {
+    await client.close();
+  }
+  for (const k of Object.keys(records)) records[k].sort((a, b) => a.arrival - b.arrival);
+  return { records, seen, dropped, cut, complete };
+}
