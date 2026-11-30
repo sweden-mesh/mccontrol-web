@@ -506,6 +506,35 @@ Three things differ from the terminal tool on purpose (the header of `lib/jobs/r
 counts only on the node's own `OK`; any answer that opens under the new key is proof, a refusal too; and a
 node that was offered the key can be proved again without a second offer while its hour runs.
 
+## A node's first key over an admin login (W-45)
+
+Setup's Connections tab, "Give a node its first key" (`#firstkey`, `ui/screens/key-first.js`): a repeater
+with no command key gets this browser's key through the owner's companion, the way its own console takes it
+(design: `planning/mccontrol/first-key-admin-login-design-20261125.md` in the workspace). Each step is one
+press and is never repeated by itself (`lib/jobs/firstkey.js`): pick the node (a repeater among the
+companion's contacts, or a public key), type its admin password, **Log in** (`CMD_SEND_LOGIN`, 26),
+**Put the key on the node** (`set cmd.pubkey <the page's key>` as a console command, `CMD_SEND_TXT_MSG` with
+text type 1), **Switch the command plane on** (`set cmd on`), and on an Observer image **Restart the node**.
+The node is then added to the list as one without Wi-Fi, and the history keeps "first key, set over an admin
+login" with the key's fingerprint.
+
+- **The password** is typed into one field, emptied once the login frame is built, and never stored, logged,
+  put in the history or in an error; the USB debug capture writes a login without its bytes
+  (`lib/mesh/usblog.js`). More than 15 bytes is refused in the page: the companion would cut it.
+- **Never over plain `ws://`** (operator 2026-11-30): with the companion behind a `ws://` bridge the dialog
+  says so and sends nothing; `wss://`, USB and Bluetooth only. mccontrol-bridge refuses a login without TLS too.
+- **Silence** means a wrong password, a throttled companion or a lost packet; the repeater answers none of
+  them. At most 3 logins per node in 10 minutes (the repeater locks a companion out after 5 wrong ones).
+- **The answers come through the companion's message queue** (`CMD_SYNC_NEXT_MESSAGE`, read only while an
+  answer is awaited). Other messages taken out of it on the way are shown in the dialog (operator 2026-11-30).
+- **Refusals** are shown as the firmware's line word for word with one line of ours under it: a key already
+  set, the default admin password, one under 8 characters, admin equal to guest, no free MQTT slot.
+- **The demo**: an invented companion with DEMO-Ödetorp (admin password `demo-admin`, guest `demo-guest`)
+  and DEMO-Bäckhult, which still has the default password and refuses.
+
+`test/jobs-firstkey.test.js` covers the frames, the job, the refusals, the try limit, the plain `ws://`
+refusal and the password's absence from everything but the one login frame.
+
 ## The demo (W-39)
 
 `?demo=1` in the address runs the real app against a simulated world, for someone with no flashed node and
@@ -555,7 +584,8 @@ Rules the demo keeps, each pinned by a test:
   older firmware never answer. `test/demo-nodes.test.js` drives all of it through the real jobs and plane;
   `test/demo-answers.test.js` fails when the spec's command table gains a command the demo cannot answer.
 - **The companion is not in the demo.** No radio can be connected (`ui/companion-session.js`); the mesh-only
-  node is reached through the relay.
+  node is reached through the relay. One exception: "Give a node its first key" opens the demo's own
+  companion (`lib/demo/companion.js`) for that dialog only, with two keyless nodes behind it (W-45).
 - **Read-only is one switch away.** `DEMO_SENDS = false` in `ui/demo/mode.js` gives the demo of v1: the socket
   never connects, the controls that send are off with the reason beside them (`ui/demo/readonly.js`), every
   job that signs, publishes or reads the plane refuses on its own (`createJobs`'s `readOnly`, in `withKey`),

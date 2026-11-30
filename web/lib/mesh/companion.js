@@ -11,12 +11,15 @@
 //   await c.contacts()                         // [{ publicKey, type, name, hops }]
 //   const sent = await c.send(keyHex, body)    // { tag, flood, timeoutMs }
 //   const data = await c.response(sent.tag, ms, signal)   // the bytes after the tag, or null
+//   await c.login(keyHex, password)            // W-45: { result: 'admin'|'guest'|'failed'|'silent', flood, timeoutMs }
+//   await c.cli(keyHex, text)                  // W-45: { reply: text | null, flood, others: [messages popped] }
+//   c.secure                                   // false only for a plain ws:// bridge: no login goes there
 //
 // One command at a time: the next frame under 0x80 is its answer. Pushes (0x80 and up) never
 // are; every binary response is kept by its tag, so one that lands before anyone waits is not
 // lost. Nothing here transmits on its own: only send() puts a packet on the air.
 import {
-  ERR, addContact, appStart, getContactByKey, getContacts, parseFrame, sendAnonReq,
+  ERR, TXT_TYPE_CLI, addContact, appStart, getContactByKey, getContacts, parseFrame, sendAnonReq, sendCli, sendLogin, syncNext,
 } from './frames.js';
 
 export class CompanionError extends Error {
@@ -31,6 +34,9 @@ export const OTHER_FIRMWARE = "The companion restarted but doesn't answer over U
 export const START_FIRST_MS = 1500;    // the first app start's wait before it is asked again
 export const START_EVERY_MS = 500;     // then again this often, until the link's startWithinMs
 export const START_BOOTING_EVERY_MS = 2000;   // this often once a USB board is heard booting (W-25b)
+export const MESH_WAIT_FACTOR = 1.25;        // the companion's estimate, as meshcore_py waits (timeout / 800 s)
+export const MESH_WAIT_MIN_MS = 8000;        // never less than this for a login or a console answer
+export const QUEUE_POLL_MS = 4000;           // the queue is read this often while an answer is awaited, push or not
 
 export async function openCompanion(link, {
   appName = 'mccontrol', timeoutMs = COMMAND_TIMEOUT_MS,
@@ -42,15 +48,24 @@ export async function openCompanion(link, {
   let queue = Promise.resolve();
   let closed = false;
   const answers = new Map();   // tag -> data
+  const logins = new Map();    // key prefix (12 hex) -> 'admin' | 'guest' | 'failed', the latest login push
+  let waitingMessages = 0;     // PUSH_CODE_MSG_WAITING seen since the queue was last read
   const watchers = new Set();
+  const wake = () => { for (const w of watchers) w(); };
 
   link.onFrame((bytes) => {
     const f = parseFrame(bytes);
     if (f.kind === 'binaryResponse') {
       answers.set(f.tag, f.data);
-      for (const w of watchers) w();
+      wake();
       return;
     }
+    if (f.kind === 'loginSuccess' || f.kind === 'loginFail') {
+      logins.set(f.prefix, f.kind === 'loginFail' ? 'failed' : f.admin ? 'admin' : 'guest');
+      wake();
+      return;
+    }
+    if (f.kind === 'msgWaiting') { waitingMessages += 1; wake(); return; }
     // Every app start queued while the board booted is answered at once when it is up (the V4:
     // 15 SELF_INFO at 7.4 s); only the first counts, the rest must not answer the next command.
     if (started && f.kind === 'selfInfo') return;
@@ -169,6 +184,24 @@ export async function openCompanion(link, {
 
   const asContact = (f) => ({ name: f.name, hops: f.hops });
 
+  // Until `pred()` holds, a wake (a push, a close) or `ms` passes.
+  const until = (pred, ms, signal) => new Promise((resolve) => {
+    const done = () => { watchers.delete(check); clearTimeout(timer); signal?.removeEventListener('abort', done); resolve(); };
+    const check = () => { if (pred() || closed) done(); };
+    const timer = setTimeout(done, Math.max(0, ms));
+    watchers.add(check);
+    signal?.addEventListener('abort', done, { once: true });
+    check();
+  });
+
+  const sentOrThrow = (f, what) => {
+    if (f.kind === 'sent') return { flood: f.flood, timeoutMs: f.timeoutMs };
+    if (f.kind === 'error' && f.error === ERR.NOT_FOUND) throw new CompanionError('the node is not one of the companion\'s contacts', 'notContact');
+    if (f.kind === 'error' && f.error === ERR.TABLE_FULL) throw new CompanionError('the companion could not send: its queue is full', 'full');
+    throw new CompanionError(`the companion refused the ${what} (error ${f.error ?? f.code})`, 'refused');
+  };
+  const waitFor = (timeoutMs, ms) => ms ?? Math.max(MESH_WAIT_MIN_MS, Math.round((timeoutMs || 0) * MESH_WAIT_FACTOR));
+
   return Object.freeze({
     self,
     kind: link.kind,
@@ -224,6 +257,49 @@ export async function openCompanion(link, {
         check();
       });
     },
+
+    // An admin login to a repeater (W-45). The password goes into one frame and is not kept. A wrong
+    // password, a throttled companion and a lost packet are all 'silent': the repeater answers none of them.
+    async login(keyHex, password, { ms = null, signal = null } = {}) {
+      const prefix = String(keyHex).slice(0, 12).toUpperCase();
+      logins.delete(prefix);
+      const sent = sentOrThrow(await ask(sendLogin(keyHex, password)), 'login');
+      await until(() => logins.has(prefix), waitFor(sent.timeoutMs, ms), signal);
+      const result = logins.get(prefix) || 'silent';
+      logins.delete(prefix);
+      return { result, ...sent };
+    },
+
+    // One console command to a repeater this companion is logged in to, and its answer. The answer
+    // lands in the companion's message queue, so the queue is read while it is awaited (on each
+    // "message waiting" push, and every QUEUE_POLL_MS); whatever else comes out of it (the owner's
+    // own messages) is handed back in `others`, never dropped.
+    async cli(keyHex, text, { ms = null, signal = null, pollMs = QUEUE_POLL_MS } = {}) {
+      const prefix = String(keyHex).slice(0, 12).toUpperCase();
+      const sent = sentOrThrow(await ask(sendCli(keyHex, text)), 'console command');
+      const others = [];
+      let reply = null;
+      const deadline = Date.now() + waitFor(sent.timeoutMs, ms);
+      const drain = async () => {
+        waitingMessages = 0;
+        for (let i = 0; i < 64 && reply === null && !closed; i += 1) {
+          const f = await ask(syncNext());
+          if (f.kind === 'noMoreMessages') return;
+          if (f.kind === 'message' && f.from === prefix && f.type === TXT_TYPE_CLI) reply = f.text;
+          else if (f.kind === 'message' || f.kind === 'channelMessage') others.push(f);
+          else return;
+        }
+      };
+      while (reply === null && !closed && !signal?.aborted && Date.now() < deadline) {
+        await until(() => waitingMessages > 0, Math.min(pollMs, deadline - Date.now()), signal);
+        if (signal?.aborted || closed) break;
+        await drain();
+      }
+      return { reply, ...sent, others };
+    },
+
+    // false only for a plain ws:// bridge: the admin password never crosses the LAN in clear (W-45).
+    secure: link.kind !== 'network' || link.secure === true,
 
     close: () => link.close(),
   });

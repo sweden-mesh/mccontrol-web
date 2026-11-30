@@ -99,6 +99,7 @@ export async function connectNetwork(address, { token = '', WebSocket: Socket = 
   return {
     kind: 'network',
     label: host,
+    secure: url.startsWith('wss:'),     // a login's password crosses only TLS (W-45)
     get failure() { return failure; },
     onFrame(fn) { frameFn = fn; },
     onClose(fn) { closers.push(fn); if (closed) fn(failure); },

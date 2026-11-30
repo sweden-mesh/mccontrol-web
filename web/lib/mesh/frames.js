@@ -8,8 +8,17 @@
 //                      09 <key 32> type flags plen path(64) name(32) last_advert(4) lat(4) lon(4)
 //                                                       CMD_ADD_UPDATE_CONTACT (00 OK | 01 ERR)
 //                      39 <key 32> <body>               CMD_SEND_ANON_REQ (06 SENT | 01 ERR)
+//   a node's first key over an admin login (W-45):
+//                      1A <key 32> <password>           CMD_SEND_LOGIN (06 SENT | 01 ERR 2: not a contact)
+//                      02 01 00 ts(4) <prefix 6> <text> CMD_SEND_TXT_MSG, text type 1: a console command (06 SENT)
+//                      0A                               CMD_SYNC_NEXT_MESSAGE (10 v3 message | 11 v3 channel | 0A none)
 //   companion -> app   06 flood(1) tag(4) timeout_ms(4 LE)          RESP_CODE_SENT
 //                      8C 00 tag(4) <data>                          PUSH_CODE_BINARY_RESPONSE
+//                      83                                           PUSH_CODE_MSG_WAITING
+//                      85 perms(1) prefix(6) ...                    PUSH_CODE_LOGIN_SUCCESS (perms bit 0: admin)
+//                      86 00 prefix(6)                              PUSH_CODE_LOGIN_FAIL
+//                      10 snr res res prefix(6) plen type ts(4) text   RESP_CODE_CONTACT_MSG_RECV_V3
+//                      11 snr res res channel plen type ts(4) text     RESP_CODE_CHANNEL_MSG_RECV_V3
 //
 // Codes below 0x80 answer the command just sent; 0x80 and up are pushes that may come at any
 // time (adverts, log lines, a waiting message) and are never taken as an answer.
@@ -25,12 +34,16 @@ export const NUS = Object.freeze({
 });
 
 export const CMD = Object.freeze({
-  APP_START: 1, GET_CONTACTS: 4, ADD_UPDATE_CONTACT: 9, GET_CONTACT_BY_KEY: 30, SEND_ANON_REQ: 57,
+  APP_START: 1, SEND_TXT_MSG: 2, GET_CONTACTS: 4, ADD_UPDATE_CONTACT: 9, SYNC_NEXT_MESSAGE: 10, SEND_LOGIN: 26,
+  GET_CONTACT_BY_KEY: 30, SEND_ANON_REQ: 57,
 });
 export const RESP = Object.freeze({
-  OK: 0, ERR: 1, CONTACTS_START: 2, CONTACT: 3, END_OF_CONTACTS: 4, SELF_INFO: 5, SENT: 6, DISABLED: 15,
+  OK: 0, ERR: 1, CONTACTS_START: 2, CONTACT: 3, END_OF_CONTACTS: 4, SELF_INFO: 5, SENT: 6, CONTACT_MSG: 7, CHANNEL_MSG: 8,
+  NO_MORE_MESSAGES: 10, DISABLED: 15, CONTACT_MSG_V3: 16, CHANNEL_MSG_V3: 17,
 });
-export const PUSH = Object.freeze({ BINARY_RESPONSE: 0x8c });
+export const PUSH = Object.freeze({ MSG_WAITING: 0x83, LOGIN_SUCCESS: 0x85, LOGIN_FAIL: 0x86, BINARY_RESPONSE: 0x8c });
+export const TXT_TYPE_CLI = 1;       // TXT_TYPE_CLI_DATA: a console command to a repeater, and its answer
+export const MAX_PASSWORD = 15;      // the companion and the repeater cut a password to 15 bytes
 export const ERR = Object.freeze({ UNSUPPORTED_CMD: 1, NOT_FOUND: 2, TABLE_FULL: 3, BAD_STATE: 4, FILE_IO: 5, ILLEGAL_ARG: 6 });
 
 export const MAX_FRAME = 176;        // MAX_FRAME_SIZE in the companion
@@ -80,6 +93,27 @@ export function addContact(keyHex, name, now = Math.floor(Date.now() / 1000)) {
 
 export const sendAnonReq = (keyHex, body) => concat(Uint8Array.of(CMD.SEND_ANON_REQ), key32(keyHex), body);
 
+// An admin login. The password is never cut here: one longer than 15 bytes would log in as
+// something else, so it is refused (the page says so before it gets here).
+export function sendLogin(keyHex, password) {
+  const pw = utf8(String(password ?? ''));
+  if (!pw.length) throw new Error('an admin login needs a password');
+  if (pw.length > MAX_PASSWORD) throw new Error(`a password is at most ${MAX_PASSWORD} bytes`);
+  return concat(Uint8Array.of(CMD.SEND_LOGIN), key32(keyHex), pw);
+}
+
+// One console command to a repeater the companion is logged in to. The companion puts its own
+// clock in the message (MyMesh.cpp: CLI data uses the radio's RTC), so `ts` only fills the field.
+export function sendCli(keyHex, text, ts = Math.floor(Date.now() / 1000)) {
+  const body = utf8(String(text || ''));
+  if (!body.length) throw new Error('an empty console command');
+  const frame = concat(Uint8Array.of(CMD.SEND_TXT_MSG, TXT_TYPE_CLI, 0), u32(ts), key32(keyHex).subarray(0, 6), body);
+  if (frame.length > MAX_FRAME) throw new Error(`a console command is at most ${MAX_FRAME - 13} bytes`);
+  return frame;
+}
+
+export const syncNext = () => Uint8Array.of(CMD.SYNC_NEXT_MESSAGE);
+
 const view = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
 const cString = (bytes) => {
   const end = bytes.indexOf(0);
@@ -115,6 +149,25 @@ export function parseFrame(frame) {
   }
   if (code === PUSH.BINARY_RESPONSE && f.length >= 6) {
     return { code, push, kind: 'binaryResponse', tag: toHex(f.subarray(2, 6), true), data: f.slice(6) };
+  }
+  if (code === PUSH.MSG_WAITING) return { code, push, kind: 'msgWaiting' };
+  if (code === PUSH.LOGIN_SUCCESS && f.length >= 8) {
+    return { code, push, kind: 'loginSuccess', admin: (f[1] & 1) === 1, prefix: toHex(f.subarray(2, 8), true) };
+  }
+  if (code === PUSH.LOGIN_FAIL && f.length >= 8) return { code, push, kind: 'loginFail', prefix: toHex(f.subarray(2, 8), true) };
+  if (code === RESP.NO_MORE_MESSAGES) return { code, push, kind: 'noMoreMessages' };
+  // A message from the companion's queue (v3 with SNR first, as app start asks for, or the old form).
+  if ((code === RESP.CONTACT_MSG_V3 && f.length >= 16) || (code === RESP.CONTACT_MSG && f.length >= 13)) {
+    const i = code === RESP.CONTACT_MSG_V3 ? 4 : 1;
+    const type = f[i + 7];
+    const text = f.subarray(i + 12 + (type === 2 ? 4 : 0));   // a signed message has the sender's 4 bytes first
+    return { code, push, kind: 'message', from: toHex(f.subarray(i, i + 6), true), hops: f[i + 6] === OUT_PATH_UNKNOWN ? -1 : f[i + 6],
+      type, ts: view(f).getUint32(i + 8, true), text: new TextDecoder('utf-8').decode(text) };
+  }
+  if ((code === RESP.CHANNEL_MSG_V3 && f.length >= 11) || (code === RESP.CHANNEL_MSG && f.length >= 8)) {
+    const i = code === RESP.CHANNEL_MSG_V3 ? 4 : 1;
+    return { code, push, kind: 'channelMessage', channel: f[i], ts: view(f).getUint32(i + 3, true),
+      text: new TextDecoder('utf-8').decode(f.subarray(i + 7)) };
   }
   return { code, push, kind: push ? 'push' : 'other' };
 }
