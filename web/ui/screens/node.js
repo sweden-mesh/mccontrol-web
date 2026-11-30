@@ -16,6 +16,7 @@ import { keepOut } from '../../lib/discovery/index.js';
 import {
   batteryOf, confirm, explain, field, heardOf, nameOf, progressLine, screen, when, withServices, put, lockedNote } from './node-kit.js';
 import { runSetPanel } from './sets.js';
+import { verifyBlock } from './verify.js';
 
 // The steps of "Set/update region" (W-26i): the shipped add-scope set, as exported from Python, so
 // the action is here even when the owner has removed or changed their copy of the set.
@@ -222,6 +223,7 @@ export function render(ctx) {
         h('h2', {}, ctx.t('update.title')),
         firmwareBlock(ctx, svc, device, release, page, draw),
         svc.rules.canRelay(device.ver) === true ? [h('h2', {}, ctx.t('relay.title')), relayBlock(ctx, svc, device, draw)] : null,
+        verifyBlock(ctx, svc, device),
         regionSteps ? [h('h2', {}, ctx.t('node.regionSet')),
           runSetPanel(ctx, svc, { devices: [device] }, { [REGION_SET]: regionSteps },
             { only: true, argLabel: ctx.t('node.regionSetArg'), argHint: ctx.t('node.regionSetHint') })] : null,

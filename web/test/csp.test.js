@@ -30,6 +30,8 @@ test('index.html carries the CSP and nothing inline', () => {
   const connect = csp.match(/connect-src ([^;]+)/)[1].split(' ');
   assert.ok(connect.includes('wss:') && connect.includes('ws:'), 'connect-src wss: ws:');
   assert.ok(!connect.includes('http:') && !connect.includes('https:') && !connect.includes('*'), 'no scheme-wide http');
+  // W-40: the national site, for its node rule set only (lib/jobs/verify.js RULES_URL)
+  assert.ok(connect.includes('https://meshcoresverige.se'), 'the node rule set');
   assert.ok(!/<script(?![^>]*\bsrc=)[^>]*>/.test(html), 'inline script');
   assert.ok(!/<style\b/.test(html), 'inline style');
   assert.ok(!/\son[a-z]+=/i.test(html), 'handler attribute');

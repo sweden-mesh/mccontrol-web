@@ -1,0 +1,4 @@
+{
+  "_note": "Where 'Verify settings' (W-40) reads the node rule set: the national site's /data/node-rules.json, made by its scripts/node-rules.mjs. The origin must be in the CSP's connect-src (index.html and _headers).",
+  "url": "https://meshcoresverige.se/data/node-rules.json"
+}

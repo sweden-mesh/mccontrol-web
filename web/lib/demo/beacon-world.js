@@ -3,12 +3,14 @@
 //
 //   demoBeacon(world, path, now)   Beacon's JSON for a path after the API base, or null (not found)
 //   demoReleases(world)            the GitHub release list
-//   demoAnswer(url, { origin, now })   for the page's fetch: { json } to answer, 'pass' to let the
+//   demoAnswer(url, { origin, now })   for the page's fetch (Beacon, the release list, the node rule set): { json } to answer, 'pass' to let the
 //                                  request through (the page's own files, the basemap), null to refuse.
 //                                  Whatever the host, a Beacon or release-list path is answered here.
 //
 // No DOM. Times follow `now`, so the charts always end at the present.
 import { demoWorld, neighboursOf } from './world.js';
+import { RULES_PATH } from '../jobs/verify.js';
+import { DEMO_NODE_RULES } from './node-rules.js';
 
 // Hosts are named without a scheme: this code reaches none of them (test/csp.test.js), it answers
 // in their place. Beacon is known by its API paths, the release list by its path.
@@ -94,5 +96,7 @@ export function demoAnswer(url, { origin, now = Date.now(), world = (cached ||= 
   }
   if (abs.pathname.startsWith('/api/v1/')) return { status: 404, json: { error: 'not found' } };
   if (RELEASES_PATH.test(abs.pathname)) return { status: 200, json: demoReleases(now) };
+  // the national site's node rule set, for "Verify settings" (W-40): the demo's pinned copy
+  if (abs.pathname === RULES_PATH) return { status: 200, json: DEMO_NODE_RULES };
   return null;
 }
