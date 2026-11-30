@@ -232,12 +232,14 @@ export const byName = (lang) => (a, b) => nameOf(a).localeCompare(nameOf(b), lan
 
 // The newest battery reading in words, with its age and where it came from (L21-D8): "3.71 V,
 // 9 hr. ago, heard by DEMO-Ekbacken" (the announce of a node without Wi-Fi, caught by one of your
-// Observer nodes) or "4.01 V, 30 min. ago, from Beacon". '' when there is none.
+// Observer nodes), "3.88 V, 2 hr. ago, from get sensors" (W-64) or "4.01 V, 30 min. ago, from Beacon".
+// '' when there is none.
 export function batteryWords(ctx, device, now = Date.now()) {
   const b = batteryReading(device);
   if (!b) return '';
   return [voltsText(b.mv), b.at === null ? null : ago(ctx, b.at, now),
-    b.source === 'heard' ? ctx.t('battery.heardBy', { name: b.byName || b.by }) : ctx.t('battery.fromBeacon')].filter(Boolean).join(', ');
+    b.source === 'heard' ? ctx.t('battery.heardBy', { name: b.byName || b.by })
+      : b.source === 'sensors' ? ctx.t('battery.fromSensors') : ctx.t('battery.fromBeacon')].filter(Boolean).join(', ');
 }
 
 // "heard by DEMO-Ekbacken 9 hr. ago" for a node without Wi-Fi whose announce one of your Observer

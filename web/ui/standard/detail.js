@@ -180,13 +180,22 @@ function overview(ctx, svc, device, st, release, onPick, onTab) {
     }, { signal: ctx.signal });
     notYours = h('p', { class: 'std-not-yours' }, ctx.t('alive.notYoursWhy'), ' ', again, ' ', said);
   }
+  // W-64: a node without Wi-Fi is not on Beacon, so its battery is read by hand: one signed
+  // `get sensors` on the road the Send panel shows, only when pressed, never on a timer.
+  function readBattery() {
+    if (!svc.rules.deviceMeshOnly(device)) return [];
+    const hintId = `std-read-batt-${device.node}`;
+    const b = h('button', { type: 'button', class: 'tool std-small', 'aria-describedby': hintId }, ctx.t('tile.readBattery'));
+    b.addEventListener('click', () => line.sendNow('get sensors'), { signal: ctx.signal });
+    return [' ', b, h('span', { class: 'muted std-read-air', id: hintId }, ctx.t('tile.readBatteryAir'))];
+  }
   const statusPanel = panel('std-p-status', ctx.t('std.status'),
     h('p', { class: 'std-state' }, stateMark(ctx, st.state, why || silent || ctx.t(`tile.state.${st.state}`))),
     notYours,
     h('dl', { class: 'std-dl' },
       h('dt', {}, ctx.t('std.firmware')), h('dd', {}, h('code', {}, device.ver ? shortVersion(svc.rules, device.ver) : '–'),
         up ? [' ', h('span', { class: 'std-tag' }, ctx.t('update.available')), ...(updateNow ? [' ', updateNow] : byHand ? [' ', byHand] : [])] : up === false ? [' ', h('span', { class: 'muted' }, ctx.t('std.upToDate'))] : null),
-      h('dt', {}, ctx.t('std.battery')), h('dd', {}, batteryOf(ctx, device, { lowMv: lowBatteryVolts() * 1000 })),
+      h('dt', {}, ctx.t('std.battery')), h('dd', {}, batteryOf(ctx, device, { lowMv: lowBatteryVolts() * 1000 }), ...readBattery()),
       h('dt', {}, ctx.t('std.uptime')), h('dd', {}, uptimeText(ctx, fleet.uptimeSecs)),
       h('dt', {}, nb), nbValue),
     updateOut,

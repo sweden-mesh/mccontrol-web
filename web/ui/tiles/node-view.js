@@ -18,7 +18,7 @@
 // here. Every outcome lands in the history store (jobs.js) and so in HISTORY.
 import { h } from '../dom.js';
 import { deriveFacts } from '../../lib/store/index.js';
-import { batteryKnown, lastHeard, shortVersion } from '../../lib/jobs/overview.js';
+import { batteryKnown, batteryReading, lastHeard, shortVersion } from '../../lib/jobs/overview.js';
 import { blocker, preflight } from '../../lib/jobs/checks.js';
 import { beaconBase, beaconClient } from '../../lib/stats/beacon-client.js';
 import { CompanionError } from '../../lib/mesh/companion.js';
@@ -109,6 +109,15 @@ export function nodeView(ctx, svc, nodeId, { heading = null } = {}) {
   const el = h('div', { class: 'node-view' }, scroller, line.el);
   let device = null;
 
+  // W-64: a node without Wi-Fi is not on Beacon, so its battery is read by hand: one signed
+  // `get sensors` on the road the command line shows, only when pressed, never on a timer.
+  function readBattery() {
+    const hintId = `read-batt-${nodeId}`;
+    const b = h('button', { type: 'button', class: 'tool node-link', 'aria-describedby': hintId }, ctx.t('tile.readBattery'));
+    b.addEventListener('click', () => line.sendNow('get sensors'), { signal: ctx.signal });
+    return h('p', { class: 'row node-read' }, b, ' ', h('span', { class: 'muted', id: hintId }, ctx.t('tile.readBatteryAir')));
+  }
+
   async function draw() {
     device = await svc.stores.devices.get(nodeId);
     if (ctx.signal.aborted) return;
@@ -129,7 +138,8 @@ export function nodeView(ctx, svc, nodeId, { heading = null } = {}) {
       // a node without Wi-Fi last heard by its announce: who heard it, and its battery (L21-D8)
       device.heard?.at && heard === Date.parse(device.heard.at) ? heardWords(ctx, device)
         : [`${ctx.t('tile.heard')} `, heard ? age(ctx, heard) : ctx.t('nodes.heardUnknown')],
-      ...(device.heard?.batteryMv ? [`${ctx.t('tile.battery')} ${batteryWords(ctx, device)}`] : []),
+      // a battery not from Beacon (whose sparkline is below): the announce's, or `get sensors`' (W-64)
+      ...(batteryReading(device) && batteryReading(device).source !== 'beacon' ? [`${ctx.t('tile.battery')} ${batteryWords(ctx, device)}`] : []),
       scheme(svc.rules, device) === 'mcc3' ? ctx.t('tile.mcc3') : device.key && svc.rules.speaksV2(device.ver) ? ctx.t('tile.v2') : ctx.t('tile.v1')];
     // Why it needs attention, whole: NODES cuts it to fit its row (W-23d).
     const st = nodeStatus(device, { now: Date.now(), hours: notHeardHours(), thresholdMv: lowBatteryVolts() * 1000, rules: svc.rules });
@@ -137,7 +147,8 @@ export function nodeView(ctx, svc, nodeId, { heading = null } = {}) {
     // No reason, no line (W-33e: replaceChildren would have written a null as the text "null").
     head.replaceChildren(h('p', { class: 'row node-meta' },
       meta.map((m, i) => h('span', { class: 'meta-part' }, m, i < meta.length - 1 ? '\u00a0·' : ''))),
-    ...(why ? [h('p', { class: `row node-why-line${st.state === 'alert' ? ' alert' : ''}` }, h('span', { class: 'glyph', 'aria-hidden': 'true' }, GLYPH[st.state]), h('span', {}, why))] : []));
+    ...(why ? [h('p', { class: `row node-why-line${st.state === 'alert' ? ' alert' : ''}` }, h('span', { class: 'glyph', 'aria-hidden': 'true' }, GLYPH[st.state]), h('span', {}, why))] : []),
+    ...(svc.rules.deviceMeshOnly(device) ? [readBattery()] : []));
     // facts with their age, the configured labels first
     const { facts: f, raw } = deriveFacts(device, events, svc.rules.parseFacts);
     const order = svc.data.facts.labels.map(([k]) => k);
@@ -432,6 +443,13 @@ export function commandLine(ctx, svc, nodeId) {
 
   return {
     el: form,
+    // Send one command as if typed: the same checks, road and confirmations (W-64's battery read).
+    sendNow(text) {
+      if (running) return;
+      input.value = text;
+      drawChecks();
+      form.requestSubmit();
+    },
     async use(d) {
       device = d;
       all = await svc.stores.devices.list();

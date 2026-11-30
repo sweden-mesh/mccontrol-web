@@ -143,6 +143,7 @@ html[data-layout="standard"] body { padding: 0; }
 .std-dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; }
 .std-dl dt { color: var(--muted); }
 .std-dl dd { margin: 0; overflow-wrap: anywhere; }
+.std-read-air { display: block; font-size: .8125rem; margin-top: 4px; }
 .std-nb { color: var(--accent); }
 .std-tag { font-size: .8125rem; font-weight: 600; color: var(--warn); }
 .std-actions { margin: 12px 0 0; display: flex; gap: 8px; flex-wrap: wrap; }

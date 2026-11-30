@@ -23,15 +23,25 @@ export function lastHeard(device) {
   return times.length ? Math.max(...times) : null;
 }
 
+// The battery in a `get sensors` answer (lou-20: "> batt=3881mV mcu=21.5C ..."), in mV, or null.
+export function sensorsBatteryMv(reply) {
+  const m = String(reply || '').match(/(?:^|[\s>])batt=(\d+)mV(?:\s|$)/);
+  return m ? Number(m[1]) : null;
+}
+
 // The newest battery reading of a node, or null: { mv, at (ms or null), source, by, byName }.
 // source 'beacon' is the node's own status (a node on Wi-Fi); 'heard' is the announce of a node
-// without Wi-Fi, caught by the owner's Observer node `by`. With both, the newer.
+// without Wi-Fi, caught by the owner's Observer node `by`; 'sensors' is the node's last answer to
+// `get sensors` (W-64: any road, a forged one never). With several, the newest.
 export function batteryReading(device) {
   const ms = (t) => { const at = Date.parse(t || ''); return Number.isFinite(at) ? at : null; };
   const out = [];
   if (batteryKnown(device?.fleet?.batteryMv)) out.push({ mv: device.fleet.batteryMv, at: ms(device.fleet.seen), source: 'beacon', by: null, byName: null });
   const h = device?.heard;
   if (batteryKnown(h?.batteryMv)) out.push({ mv: h.batteryMv, at: ms(h.at), source: 'heard', by: h.by || null, byName: h.byName || null });
+  const r = device?.reads?.['get sensors'];
+  const smv = r && r.verified !== false ? sensorsBatteryMv(r.reply) : null;
+  if (batteryKnown(smv)) out.push({ mv: smv, at: ms(r.at), source: 'sensors', by: null, byName: null });
   out.sort((a, b) => (b.at ?? -Infinity) - (a.at ?? -Infinity));
   return out[0] || null;
 }
