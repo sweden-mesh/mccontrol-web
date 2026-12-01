@@ -103,6 +103,7 @@ export function nodeView(ctx, svc, nodeId, { heading = null } = {}) {
   const links = h('p', { class: 'row node-links' },
     go(`#nodeinfo/${nodeId}`, ctx.t('tile.details')),
     go(`#stats/${nodeId}`, ctx.t('tile.stats')),
+    go(`#stats/${nodeId}/battery`, ctx.t('tile.batteryHistory')),
     go(`#history/${nodeId}`, ctx.t('tile.history')));
   const line = commandLine(ctx, svc, nodeId);
   const scroller = h('div', { class: 'node-scroll' }, head, sparks, h('hr', { class: 'rule' }), facts, h('hr', { class: 'rule' }), links);

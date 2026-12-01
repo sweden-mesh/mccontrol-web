@@ -53,7 +53,32 @@
 .stats-table thead th { position: sticky; inset-block-start: 0; background: var(--surface); font-weight: 600; }
 .stats-source { margin-top: 1rem; }
 
+/* The battery chart (stats-battery.js): one line in --accent, and where the readings are denser than
+   the pixels the lowest-to-highest band of each step in the same hue, faint; offline spans a --line
+   band; restarts a 1px --muted rule; the crosshair a hairline and an 8px marker with a 2px ring. */
+.batt-line path { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.batt-dot { fill: var(--accent); }
+.batt-band path { fill: var(--accent); fill-opacity: .28; stroke: none; }
+.batt-offline rect { fill: var(--line); }
+.batt-reboot line { stroke: var(--muted); stroke-width: 1; shape-rendering: crispEdges; }
+.batt-cross { stroke: var(--fg); stroke-width: 1; shape-rendering: crispEdges; }
+.batt-marker { fill: var(--accent); stroke: var(--bg); stroke-width: 2; }
+.batt-key { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: 0 0 .25rem; color: var(--muted); font-size: .875rem; }
+.batt-key > span { display: inline-flex; align-items: center; gap: .4rem; }
+.batt-key-reboot { inline-size: 1px; block-size: .9rem; background: var(--muted); }
+.batt-key-offline { inline-size: .9rem; block-size: .9rem; background: var(--line); }
+.batt-key-band { inline-size: .9rem; block-size: .6rem; background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.batt-key > span[hidden] { display: none; }
+.is-refreshing { opacity: .6; }
+
 @media (forced-colors: active) {
+  .batt-line path { stroke: CanvasText; }
+  .batt-dot, .batt-marker { fill: CanvasText; }
+  .batt-offline rect { fill: GrayText; }
+  .batt-band path { fill: CanvasText; fill-opacity: .3; }
+  .batt-reboot line, .batt-cross { stroke: Highlight; }
+  .batt-key-reboot { background: Highlight; }
+  .batt-key-offline { background: GrayText; }
   .stats-bar { fill: CanvasText; }
   .stats-bar.is-active { fill: Highlight; }
   .stats-cursor { fill: Canvas; stroke: Highlight; }
