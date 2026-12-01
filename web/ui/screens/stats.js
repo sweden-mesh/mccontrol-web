@@ -1,12 +1,17 @@
-// Statistics for one node: #/stats/<node id> (the 8-hex control id or the whole public key).
+// Statistics for one node: #/stats/<node id> (the 8-hex control id or the whole public key), and
+// #/stats/<node id>/battery to start at the battery chart.
 // What the terminal's "mccontrol stats" shows: the latest status block with its age, and the
-// airtime the node sent per hour over 24 hours or per 6 hours over 7 days. All of it from Beacon
-// (lib/stats/beacon-client.js); nothing here sends to the mesh. Without an id it asks for one.
+// airtime the node sent per hour over 24 hours or per 6 hours over 7 days, from Beacon
+// (lib/stats/beacon-client.js). Between them the battery over 24 hours to a year, from the command
+// server's sealed history opened with the key (stats-battery.js, W-65h). Nothing here sends to the
+// mesh. Without an id it asks for one.
 import { h } from '../dom.js';
 import { ageParts } from '../../lib/stats/beacon-client.js';
 import { batteryKnown } from '../../lib/jobs/overview.js';
-import { volts } from './node-kit.js';
 import { mountTrafficChart, useStatsStyles } from './stats-chart.js';
+import { BATTERY_RANGES, batteryPanel } from './stats-battery.js';
+import { keyGate, volts } from './node-kit.js';
+import { services } from './node-services.js';
 
 export const route = 'stats';
 export const title = 'stats.title';
@@ -58,6 +63,18 @@ function statList(data, { t, lang }) {
     h('dl', { class: 'stats-list' }, rows.map(([dt, dd]) => h('div', {}, h('dt', {}, dt), h('dd', {}, dd)))));
 }
 
+// The battery panel: the key's services, then what is kept, then (unlocked) what is newer.
+function mountBattery(ctx, nodeId, el, range) {
+  const gate = keyGate(ctx);
+  if (!gate.owner) { el.replaceChildren(h('p', { class: 'stats-note muted' }, ctx.t('batt.noOwnerKey'))); range.hidden = true; return; }
+  el.replaceChildren(h('p', { class: 'stats-note muted' }, ctx.t('stats.loading')));
+  services(gate.owner).then((svc) => {
+    if (ctx.signal.aborted) return;
+    const panel = batteryPanel(el, nodeId, ctx, { svc, locked: gate.locked });
+    range.addEventListener('change', (e) => panel.show(e.target.value), { signal: ctx.signal });
+  }).catch((e) => { if (!ctx.signal.aborted) el.replaceChildren(h('p', { class: 'stats-note muted' }, e.message)); });
+}
+
 export function render(ctx) {
   const { t, args, signal } = ctx;
   useStatsStyles();
@@ -75,8 +92,18 @@ export function render(ctx) {
   const period = h('fieldset', { class: 'stats-period' }, h('legend', {}, t('stats.period')),
     ['24h', '7d'].map((p) => h('label', {},
       h('input', { type: 'radio', name: 'stats-period', value: p, checked: p === '24h' }), ' ', t(`stats.period.${p}`))));
-  section.append(name, h('h2', {}, t('stats.statusTitle')), status, h('h2', {}, t('stats.trafficTitle')), period, chart,
+  const batteryTitle = h('h2', { id: 'stats-battery-title', tabindex: -1 }, t('batt.title'));
+  const battery = h('div', { class: 'stats-slot' });
+  const range = h('fieldset', { class: 'stats-period' }, h('legend', {}, t('stats.period')),
+    BATTERY_RANGES.map((r) => h('label', {},
+      h('input', { type: 'radio', name: 'battery-range', value: r, checked: r === '7d' }), ' ', t(`batt.range.${r}`))));
+  section.append(name, h('h2', {}, t('stats.statusTitle')), status,
+    batteryTitle, range, battery, h('p', { class: 'hint stats-source' }, t('batt.source')),
+    h('p', { class: 'hint' }, t('batt.privacy')),
+    h('h2', {}, t('stats.trafficTitle')), period, chart,
     h('p', { class: 'hint stats-source' }, t('stats.source')));
+  mountBattery(ctx, nodeId, battery, range);
+  if (args[1] === 'battery') queueMicrotask(() => batteryTitle.focus());
 
   let run = null;
   const load = async (p) => {

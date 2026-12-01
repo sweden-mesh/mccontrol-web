@@ -56,7 +56,7 @@ that says why.
 | `lib/discovery/` | automatic discovery (`index.js`: on unlock and hourly, the alive scan wherever the nodes are; the old broadcast discovery only in the IATA codes of the list's lou-19-and-older nodes; adds with undo, the broker's caps, mesh-only candidates) and the counties (`areas.js`: a node's region home to its county, for an area act) | discovery (W-20a, IATA2-MC4) |
 | `lib/book/` | the owner's node book on the command server (`sync.js`): read and merged at unlock, taken into the stores, written retained after a change (60 s, at most once a minute), off per key; never in the demo (`ui/book.js` starts it) | node book (W-42) |
 | `lib/refresh/` | the status refresh: Beacon every 15 minutes, one signed `ver` per node per day | refresh (W-20e) |
-| `lib/stats/` | the Beacon client and the traffic arithmetic; the page's only Beacon | statistics (W-14) |
+| `lib/stats/` | the Beacon client and the traffic arithmetic; the page's only Beacon; the battery chart's arithmetic (`battery.js`) | statistics (W-14, W-65) |
 | `lib/qr.js` | QR code, byte mode, level M, for the key screen (no network, no library) | key screen (W-5) |
 | `lib/data/` | `load.js` and the JSON exported from Python (generated: never edit) | W-2 |
 | `lib/bytes.js` | hex, UTF-8, concat | anyone, carefully |
@@ -618,7 +618,8 @@ Rules the demo keeps, each pinned by a test:
   and discovery and the daily `ver` do not run. Both gates are tested (`test/demo-screens.test.js`).
 
 `node web/test/smoke/demo.mjs` is the demo's smoke run: both layouts at 360 and 1280 px, a command sent to a
-simulated node and found in the history.
+simulated node and found in the history, and the battery chart (W-65h) from the demo command server's
+history in every range, dark and light, at 360 and 1280 px.
 
 ## Deploy and releases
 

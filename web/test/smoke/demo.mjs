@@ -131,6 +131,52 @@ async function verifyWalk(page, shot) {
   return problems;
 }
 
+// W-65h: the battery chart from the demo command server's history: 90 days fetched over the demo
+// broker on the battery link, the line and the restarts drawn in every range, a table that opens, and
+// no sideways scroll. One screenshot per range.
+export async function batteryWalk(page, shot) {
+  const problems = [];
+  const node = await page.evaluate(async () => {
+    const { services } = await import('./ui/screens/node-services.js');
+    const { currentHandle } = await import('./ui/screens/key-session.js');
+    const svc = await services(currentHandle().publicKeyHex);
+    return (await svc.stores.devices.list()).find((d) => d.name === 'DEMO-Ekbacken').node;
+  });
+  await page.evaluate((n) => { location.hash = `#stats/${n}/battery`; }, node);
+  if (!await until(page, () => document.querySelector('dialog[open] .batt-line path') && !document.querySelector('dialog[open] .is-refreshing'))) return [...problems, 'battery: no line drawn'];
+  if (!await until(page, () => document.activeElement?.id === 'stats-battery-title', null, 3000)) problems.push('battery: the link did not land on the battery heading');
+  const asked = await page.evaluate(async () => {
+    const { broker } = await (await import('./ui/demo/mode.js')).demoPlaneReady();
+    return broker.received.filter((x) => x.type === 'publish' && x.topic.startsWith('mcc/hist/')).length;
+  });
+  if (asked !== 1) problems.push(`battery: ${asked} history requests, not 1`);
+  for (const range of ['24h', '7d', '90d', '1y']) {
+    await page.click(`dialog[open] input[name="battery-range"][value="${range}"]`);
+    await new Promise((ok) => setTimeout(ok, 400));
+    const seen = await page.evaluate(() => ({
+      paths: document.querySelectorAll('dialog[open] .batt-line path').length,
+      reboots: document.querySelectorAll('dialog[open] .batt-reboot line').length,
+      offline: document.querySelectorAll('dialog[open] .batt-offline rect').length,
+      summary: document.querySelector('dialog[open] .batt-chart .stats-summary')?.textContent || '',
+      sideways: document.documentElement.scrollWidth > innerWidth,
+    }));
+    if (!seen.paths) problems.push(`battery ${range}: no line`);
+    if (!/ V /.test(seen.summary)) problems.push(`battery ${range}: the summary is "${seen.summary}"`);
+    if (range === '90d' && (seen.reboots < 2 || seen.offline < 1)) problems.push(`battery 90d: ${seen.reboots} restarts and ${seen.offline} offline spans drawn`);
+    if (seen.sideways) problems.push(`battery ${range}: the page scrolls sideways`);
+    await page.evaluate(() => document.querySelector('dialog[open] .batt-chart')?.scrollIntoView({ block: 'center' }));
+    await page.screenshot({ path: shot.replace('.png', `-${range}.png`) });
+  }
+  await page.evaluate(() => document.querySelector('dialog[open] .batt-chart svg').focus());
+  await page.keyboard.press('ArrowLeft');
+  if (!/ V /.test(await page.evaluate(() => document.querySelector('dialog[open] .batt-chart .stats-readout')?.textContent || ''))) problems.push('battery: the arrow keys read no point');
+  await page.click('dialog[open] .batt-chart details summary');
+  await until(page, () => document.querySelector('dialog[open] .batt-chart tbody tr'), null, 5000);
+  const rows = await page.evaluate(() => document.querySelectorAll('dialog[open] .batt-chart tbody tr').length);
+  if (rows < 2000) problems.push(`battery: the table has ${rows} rows over a year`);
+  return problems;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     for (const [look, storage] of Object.entries({ standard: {}, retro: { 'mccontrol.layout': 'retro' } })) {
@@ -219,6 +265,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         if (/unreachable|kan inte nås|not registered/i.test(foot)) problems.push('the status still speaks of an unreachable command server');
         await page.screenshot({ path: join(out, `demo-${look}-${width}.png`) });
         report(`demo ${look} ${width}px`, problems);
+        await page.close();
+      }
+    }
+    // W-65h: the battery chart, dark and light, narrow and wide.
+    for (const [look, storage] of Object.entries({ dark: { 'mccontrol.layout': 'standard', 'mccontrol.scheme': 'dark' }, light: { 'mccontrol.layout': 'standard', 'mccontrol.scheme': 'light' } })) {
+      for (const width of [360, 1280]) {
+        const { page, problems } = await open(storage, width);
+        await new Promise((ok) => setTimeout(ok, 1500));
+        problems.push(...await batteryWalk(page, join(out, `demo-battery-${look}-${width}.png`)));
+        report(`demo battery ${look} ${width}px`, problems);
         await page.close();
       }
     }
