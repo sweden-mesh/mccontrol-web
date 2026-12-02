@@ -134,7 +134,7 @@
   "batt.cut": "Kommandoserverns gräns per timme kortade svaret. Resten kommer nästa gång.",
   "batt.fetchFailed": "Det gick inte att fråga kommandoservern. Det som visas är sparat i den här webbläsaren.",
   "batt.source": "Källa: kommandoservern. Den sparar varje nods förseglade livstecken och annonseringar; den här webbläsaren öppnar dem med din nyckel och sparar dem.",
-  "batt.privacy": "Det går inte att välja bort: kommandoservern sparar varje nods förseglade historik. Den får veta nodens nyckel, vilken sorts meddelande det är och när det kom fram, precis som alla som läser livstecknen, och öppnar ingenting. Serverdelen är byggd men inte driftsatt än, så det finns ingen historik att hämta förrän den är det.",
+  "batt.privacy": "Det går inte att välja bort: kommandoservern sparar varje nods förseglade historik. Den får veta nodens nyckel, vilken sorts meddelande det är och när det kom fram, precis som alla som läser livstecknen, och öppnar ingenting.",
   "dash.att.notHeard": "inte hörd på MQTT på {hours} h",
   "dash.att.noAnswer": "inget svar på det senaste kommandot ({command})",
   "battery.na": "Ej tillgänglig",
