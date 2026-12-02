@@ -134,7 +134,7 @@
   "batt.cut": "The command server's hourly limit cut the answer short. The rest comes next time.",
   "batt.fetchFailed": "The command server could not be asked. What is shown was kept in this browser.",
   "batt.source": "Source: the command server. It keeps each node's sealed alive messages and announces; this browser opens them with your key and keeps them.",
-  "batt.privacy": "There is no opt-out: the command server keeps every node's sealed history. It learns the node's key, the kind of message and when it arrived, as anyone reading the alive messages can, and opens nothing. The server side is built but not deployed yet, so there is no history to fetch until it is.",
+  "batt.privacy": "There is no opt-out: the command server keeps every node's sealed history. It learns the node's key, the kind of message and when it arrived, as anyone reading the alive messages can, and opens nothing.",
   "dash.att.notHeard": "not heard on MQTT for {hours} h",
   "dash.att.noAnswer": "no answer to the last command ({command})",
   "battery.na": "Not available",
