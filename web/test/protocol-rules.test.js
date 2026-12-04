@@ -16,6 +16,14 @@ test('deny list', () => {
   for (const c of C.refusal) assert.equal(rules.refusal(c.command), c.refusal, JSON.stringify(c.command));
 });
 
+test("MeshCore 1.19's read-only password is refused like the guest password (lou-22)", () => {
+  for (const command of ['get ro.password', 'set ro.password x', 'set ro.password']) {
+    assert.notEqual(rules.refusal(command), null, command);
+    assert.equal(rules.refusal(command), rules.refusal(command.replace('ro.', 'guest.')), command);
+  }
+  assert.equal(rules.refusal('get repeat'), null);
+});
+
 test('broadcast refusals', () => {
   for (const c of C.broadcast_refusal) assert.equal(rules.broadcastRefusal(c.command), c.refusal, JSON.stringify(c.command));
 });
