@@ -1143,6 +1143,7 @@
   "nodes.colState": "Läge",
   "nodes.wholeKey": "En nod läggs till med hela sin publika nyckel: 64 hex-tecken.",
   "node.regionHome": "hemregion {region}",
+  "node.atRun": "at nr {id} kördes",
   "report.copied": "Statusraderna är kopierade. Klistra in dem när du ber om hjälp.",
   "report.refused": "Webbläsaren nekade urklipp. Markera och kopiera detta:",
   "report.hint": "Klicka för att kopiera felsökningsmeddelande",

@@ -73,6 +73,7 @@ function aliveRecord(fields, state, at) {
     for (const k of ['boot', 'sequence', 'uptime', 'clock', 'last_counter', 'interval', 'flags', 'mesh', 'fingerprint',
       'version', 'region', 'name', 'relay', 'battery_mv']) rec[k] = fields[k];
     rec.old_scheme = Boolean(fields.flags & 1);
+    rec.at_results = fields.at_results || [];                         // lou-23: the last at runs that fit
   }
   return rec;
 }

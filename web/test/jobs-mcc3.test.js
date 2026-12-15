@@ -246,3 +246,14 @@ test('which scheme, and whether it is a guess (W-41): only what the node sent de
     }
   }
 });
+
+test('discovery from alive (lou-23): the at runs it carries are kept on the device, newest first', async () => {
+  const two = M.alive.find((a) => a.name.startsWith('two at runs'));
+  const { jobs } = await setup({ retained: { [mcc3.aliveTopic(NODE)]: two.payload }, devices: [] });
+  const found = await jobs.discoverAlive({ waitSecs: 0.3 });
+  const mine = found.find((e) => e.key === NODE);
+  assert.deepEqual(mine.alive.at_results, [
+    { id: 12, ran: 1795003600, text: 'OK' }, { id: 11, ran: 1795000000, text: 'denied: at cannot hold advert' }]);
+  const old = await setup({ retained: { [mcc3.aliveTopic(NODE)]: M.alive[0].payload }, devices: [] });
+  assert.deepEqual((await old.jobs.discoverAlive({ waitSecs: 0.3 })).find((e) => e.key === NODE).alive.at_results, []);
+});

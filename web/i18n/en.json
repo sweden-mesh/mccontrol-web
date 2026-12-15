@@ -1143,6 +1143,7 @@
   "nodes.colState": "State",
   "nodes.wholeKey": "A node is added by its whole public key: 64 hex characters.",
   "node.regionHome": "region home {region}",
+  "node.atRun": "at #{id} ran",
   "report.copied": "The status lines are copied. Paste them when you ask for help.",
   "report.refused": "The browser refused the clipboard. Select and copy this:",
   "report.hint": "Click to copy debug message",

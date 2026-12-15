@@ -134,11 +134,14 @@ export function relayBlock(ctx, svc, device, redraw) {
 }
 
 // What the node's details say of its plane: online, offline or no longer yours (its alive), and
-// its own region home -- the one place a region is shown (IATA-2).
+// its own region home -- the one place a region is shown (IATA-2) -- and the newest `at` run its
+// alive carried (lou-23); sending `at` lists them all.
 export function nodeFacts(ctx, device) {
   const out = [];
   if (device.alive?.state) out.push(ctx.t(`alive.${device.alive.state}`));
   if (device.alive?.region && device.alive.state !== 'not-yours') out.push(ctx.t('node.regionHome', { region: device.alive.region }));
+  const run = device.alive?.state !== 'not-yours' ? device.alive?.at_results?.[0] : null;
+  if (run) out.push(h('span', { class: 'at-run' }, ctx.t('node.atRun', { id: run.id }), ' ', when(ctx, run.ran * 1000), ': ', run.text));
   return out;
 }
 

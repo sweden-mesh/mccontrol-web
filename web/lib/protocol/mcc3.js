@@ -476,11 +476,27 @@ export function aliveBatteryMv(byte) {
 
 const lp = (text, limit) => { const data = cutUtf8(utf8(text), limit); return concat(Uint8Array.of(data.length), data); };
 
-// The node's alive payload; for the vectors and the test fakes. The region is folded to lower case.
+// lou-23: after the name, a count and as many of the last `at` runs as fit, newest first: number
+// (u32), time it ran (u32), the answer (1 + n, cut to the room left and to 40 bytes). Before lou-23
+// the bytes there are padding, so the count reads 0 (operator 2026-12-15).
+export const ALIVE_AT = Object.freeze({ kept: 4, text: 40 });
+
+// The node's alive payload; for the vectors and the test fakes. The region is folded to lower case;
+// f.at_results (lou-23, { id, ran, text }, newest first) may be left out.
 export function sealAlive(keys, f, { nonce = null } = {}) {
-  const plain = concat(u32(f.boot), u32(f.sequence), u32(f.uptime), u32(f.clock), u32(f.last_counter), u32(f.interval),
+  let plain = concat(u32(f.boot), u32(f.sequence), u32(f.uptime), u32(f.clock), u32(f.last_counter), u32(f.interval),
     Uint8Array.of(f.flags, f.mesh), fromHex(f.fingerprint), Uint8Array.of(f.via, aliveBatteryByte(f.battery_mv)),
     lp(f.version, ALIVE_MAX.version), lp(String(f.region).toLowerCase(), ALIVE_MAX.region), lp(f.name, ALIVE_MAX.name));
+  const runs = [];
+  let used = plain.length + 1;
+  for (const r of (f.at_results || []).slice(0, ALIVE_AT.kept)) {
+    const room = ALIVE_PLAIN - used;
+    if (room < 9) break;
+    const run = concat(u32(r.id), u32(r.ran), lp(r.text, Math.min(room - 9, ALIVE_AT.text)));
+    runs.push(run);
+    used += run.length;
+  }
+  plain = concat(plain, Uint8Array.of(runs.length), ...runs);
   const n = asNonce(nonce);
   const header = concat(Uint8Array.of(KIND.alive), n);
   return b64url(concat(header, chacha20poly1305(keys.alive, n, header).encrypt(pad(plain, [ALIVE_PLAIN]))));
@@ -504,6 +520,15 @@ export function openAlive(keys, payload) {
     if (at + 1 + n > ALIVE_PLAIN) throw new Refused('bad-fields');
     out[name] = lenient.decode(p.subarray(at + 1, at + 1 + n));
     at += 1 + n;
+  }
+  out.at_results = [];
+  const count = at < ALIVE_PLAIN ? p[at] : 0;
+  at += 1;
+  for (let i = 0; i < count; i++) {
+    if (at + 9 > ALIVE_PLAIN || at + 9 + p[at + 8] > ALIVE_PLAIN) throw new Refused('bad-fields');
+    const n = p[at + 8];
+    out.at_results.push({ id: readU32(p, at), ran: readU32(p, at + 4), text: lenient.decode(p.subarray(at + 9, at + 9 + n)) });
+    at += 9 + n;
   }
   return out;
 }
