@@ -114,3 +114,24 @@ export function fillSteps(steps, arg) {
   if (steps.some((s) => s.includes('{arg}')) && !value) throw new JobError('needsArg', {}, 'this set needs a value for {arg}');
   return steps.map((s) => s.replaceAll('{arg}', value));
 }
+
+// `at +<n>m|h|d <command>` or `at <YYYY-MM-DD> <HH:MM> <command>` (this computer's local time) as
+// the node reads it, `at <epoch> <command>` (lou-23; actions.at_moment). Anything else unchanged.
+const AT_RELATIVE = /^at \+([0-9]{1,6})([mhd]) (.+)$/i;
+const AT_LOCAL = /^at ([0-9]{4})-([0-9]{2})-([0-9]{2})[T ]([0-9]{2}):([0-9]{2}) (.+)$/i;
+const AT_UNIT_SECS = { m: 60, h: 3600, d: 86400 };
+
+export function atMoment(command, now = Math.floor(Date.now() / 1000)) {
+  const text = String(command || '').split(/\s+/).filter(Boolean).join(' ');
+  let m = AT_RELATIVE.exec(text);
+  if (m) return `at ${now + Number(m[1]) * AT_UNIT_SECS[m[2].toLowerCase()]} ${m[3]}`;
+  m = AT_LOCAL.exec(text);
+  if (m) {
+    const [y, mo, d, h, mi] = m.slice(1, 6).map(Number);
+    const moment = new Date(y, mo - 1, d, h, mi);
+    if (moment.getFullYear() !== y || moment.getMonth() !== mo - 1 || moment.getDate() !== d
+        || moment.getMinutes() !== mi) return command;
+    return `at ${Math.floor(moment.getTime() / 1000)} ${m[6]}`;
+  }
+  return command;
+}
