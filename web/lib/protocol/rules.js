@@ -235,6 +235,8 @@ export function rulesFrom({ denylist, cautions, commands, firmware, facts }) {
 
   // Whole, any case; or a broker slot's setting: the prefix, a slot digit and a dot.
   const needsUplink = (command) => {
+    const held = atInner(command);   // lou-23: an `at` is judged by what it holds (operator 2026-12-15)
+    if (held != null) return needsUplink(held);
     const text = squash(command).toLowerCase();
     const p = mesh.needs_uplink_slot_prefix;
     return mesh.needs_uplink.includes(text) || (text.startsWith(p) && /^[0-9]\./.test(text.slice(p.length)));
