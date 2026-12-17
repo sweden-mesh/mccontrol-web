@@ -964,6 +964,8 @@
   "palette.cmd.region remove": "Remove a region.",
   "palette.cmd.region default": "The region the node's own messages use.",
   "palette.cmd.region home": "The node's home region.",
+  "palette.cmd.region client-default": "What the repeater tells companions to use as their region (lou-22): a name, <null> to stop, or <check> to ask the neighbours.",
+  "palette.cmd.region beacon": "How often the repeater announces that region, in minutes: 5 to 1440, 0 = off (lou-22, default 10).",
   "palette.cmd.region save": "Keep the region changes over a restart.",
   "palette.cmd.set txdelay": "The delay factor before repeating a flood.",
   "palette.cmd.set direct.txdelay": "The delay factor before repeating a direct packet.",
