@@ -964,6 +964,8 @@
   "palette.cmd.region remove": "Ta bort en region.",
   "palette.cmd.region default": "Regionen nodens egna meddelanden använder.",
   "palette.cmd.region home": "Nodens hemregion.",
+  "palette.cmd.region client-default": "Regionen repeatern säger åt companions att använda (lou-22): ett namn, <null> för att sluta, eller <check> för att fråga grannarna.",
+  "palette.cmd.region beacon": "Hur ofta repeatern talar om den regionen, i minuter: 5 till 1440, 0 = av (lou-22, standard 10).",
   "palette.cmd.region save": "Spara regionändringarna så att de finns kvar efter en omstart.",
   "palette.cmd.set txdelay": "Fördröjningsfaktorn innan en flood repeteras.",
   "palette.cmd.set direct.txdelay": "Fördröjningsfaktorn innan ett direktpaket repeteras.",

@@ -29,7 +29,7 @@ export function newState(world, n) {
       'retx.dups': '0', 'retx.stretch': '0', 'retx.window': '60',
     },
     switches: { powersaving: 'off', gps: 'off' },
-    regions: { home: DEMO_REGION, default: 'se', list: ['*', DEMO_REGION, 'se'] },
+    regions: { home: DEMO_REGION, default: 'se', list: ['*', DEMO_REGION, 'se'], clientDefault: '', beacon: 10 },
     stats: { rx: 18000 + n.i * 911, tx: 4200 + n.i * 173, floods: 2600 + n.i * 87, direct: 900 + n.i * 31 },
   };
 }
@@ -62,7 +62,7 @@ const READS = {
 };
 
 export const KNOWN = Object.freeze([...Object.keys(READS), 'get', 'set', 'set name', 'region put', 'region allowf', 'region denyf', 'region remove',
-  'region default', 'region home', 'powersaving', 'gps', 'reboot', 'clkreboot', 'ota update', 'trigger test', 'trigger private', 'neighbor.remove', 'advert', 'advert.zerohop', 'filter', 'filter add', 'filter on', 'filter dry', 'filter del', 'filter clear']);
+  'region default', 'region home', 'region client-default', 'region beacon', 'powersaving', 'gps', 'reboot', 'clkreboot', 'ota update', 'trigger test', 'trigger private', 'neighbor.remove', 'advert', 'advert.zerohop', 'filter', 'filter add', 'filter on', 'filter dry', 'filter del', 'filter clear']);
 
 export function answer(state, command, ctx) {
   const text = String(command || '').trim().replace(/\s+/g, ' ');
@@ -81,6 +81,22 @@ export function answer(state, command, ctx) {
   }
   if (verb === 'region' && name === 'remove' && value) { state.regions.list = state.regions.list.filter((r) => r !== value.toLowerCase()); return ok('OK'); }
   if (verb === 'region' && (name === 'home' || name === 'default') && value) { state.regions[name] = value.toLowerCase(); return ok('OK'); }
+  // lou-22's auto-scope (AutoScopeHooks.cpp): what companions are told, and the repeater's beacon.
+  if (verb === 'region' && name === 'client-default') {
+    if (!value) return ok(` client-default is ${state.regions.clientDefault || '<null>'}`);
+    if (value === '<check>') return ok("OK - check sent, see 'region client-default'");
+    state.regions.clientDefault = value === '<null>' ? '' : value.toLowerCase();
+    return ok(` client-default is now ${state.regions.clientDefault || '<null>'}`);
+  }
+  if (verb === 'region' && name === 'beacon') {
+    if (value) {
+      const mins = /^\d{1,4}$/.test(value) ? Number(value) : -1;
+      if (!(mins === 0 || (mins >= 5 && mins <= 1440))) return ok('Err - 0 (off) or 5-1440 minutes');
+      if (!state.regions.clientDefault) return ok("Err - set 'region client-default' first");
+      state.regions.beacon = mins;
+    }
+    return ok(` beacon every ${state.regions.beacon} min (0: off)`);
+  }
   // The bare switches: `powersaving on`, `gps off`; alone, the word reads it.
   if (verb in state.switches && !value) {
     if (!name) return ok(state.switches[verb]);
