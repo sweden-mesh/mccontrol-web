@@ -62,6 +62,11 @@
    "admitted": null
   },
   {
+   "tag": "lou-22",
+   "number": 22,
+   "admitted": null
+  },
+  {
    "tag": "lou-23",
    "number": 23,
    "admitted": null
@@ -120,7 +125,15 @@
   "get retx": 21,
   "set retx": 21,
   "filter": 21,
-  "at": 23
+  "region client-default": 22,
+  "region beacon": 22,
+  "at": 23,
+  "get crash": 23,
+  "get mqtt.stacks": 23,
+  "get mqtt.selfheal": 23,
+  "get stack": 23,
+  "set mqtt.selfheal": 23,
+  "clear crash": 23
  },
  "v2_from": 13,
  "utf8_from": 17,
