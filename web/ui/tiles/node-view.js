@@ -26,6 +26,7 @@ import { lowBatteryVolts, meshAfterMins, notHeardHours } from '../screens/settin
 import { batteryWords, confirm, heardWords, nameOf, volts } from '../screens/node-kit.js';
 import { companionBrief, relayBrief, relayForSend, relayPicker } from '../screens/road-kit.js';
 import { autoRelay } from '../../lib/jobs/relay.js';
+import { decide } from '../debug-tap.js';
 import { companion as connectedCompanion, onCompanion } from '../companion-session.js';
 import { startRoad } from '../../lib/jobs/road.js';
 import { oldLoginSuspected, scheme, schemeWhy } from '../../lib/jobs/scheme.js';
@@ -217,6 +218,7 @@ export function roadSwitch(ctx, nodeId) {
   el.setDisabled = (v, on, why = '') => {
     const r = radios.find((x) => x.value === v);
     if (r) { r.disabled = on; r.parentElement.title = on ? why : ''; }
+    decide(`road:${nodeId}`, v, { disabled: Boolean(on), why: on ? why : '' });   // the debug report's UI decisions
   };
   // While "auto" is chosen: the road it takes now is marked (a thick border, and said in words to
   // a screen reader); null marks none.

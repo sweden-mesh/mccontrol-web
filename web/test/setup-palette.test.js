@@ -52,8 +52,8 @@ test('the shipped command set explains every step', () => {
   for (const s of steps) assert.ok(commandHelp(t, table, s.replaceAll('{arg}', 'se-jkp')), s);
 });
 
-test('Setup: seven tabs in the order an owner meets them, old names land on one; no area tab', () => {
-  assert.deepEqual(Object.keys(TABS), ['key', 'node', 'connections', 'groups', 'sets', 'warnings', 'display']);
+test('Setup: eight tabs (the debug report last) in the order an owner meets them, old names land on one; no area tab', () => {
+  assert.deepEqual(Object.keys(TABS), ['key', 'node', 'connections', 'groups', 'sets', 'warnings', 'display', 'debug']);
   for (const tab of Object.values(TABS)) {
     assert.ok(tab.label in en && tab.label in sv, tab.label);
     assert.equal(typeof tab.render, 'function');

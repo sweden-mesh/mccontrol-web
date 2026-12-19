@@ -13,6 +13,8 @@ import { onDataChanged } from '../tiles/sources.js';
 import { byAttention, nodeStatus } from '../tiles/data.js';
 import { nodeMatches } from './search.js';
 import { hintGone, statusHint } from '../status-hint.js';
+import { lookNow } from '../automation.js';
+import { notify } from '../notify.js';
 
 let lists = 0;
 
@@ -28,10 +30,28 @@ export function nodeList(ctx, svc, { selected, onPick }) {
   const rows = h('ul', { class: 'std-rows', id: `${id}-rows`, 'aria-label': ctx.t('tile.nodes') });
   const more = h('button', { type: 'button', class: 'tool std-more' }, ctx.t('std.findMore'));
   more.addEventListener('click', () => ctx.navigate('#nodes'), { signal: ctx.signal });
+  // Refresh all (operator 2026-12-19): read every node's alive and the node store's announces now,
+  // rather than at the hourly scan. Reads only; nothing is sent to a node, no relay forwards.
+  const refresh = h('button', { type: 'button', class: 'tool std-refresh' }, ctx.t('std.refreshAll'));
+  refresh.addEventListener('click', async () => {
+    refresh.disabled = true;
+    refresh.textContent = ctx.t('std.refreshing');
+    try {
+      const outcome = await lookNow();
+      const a = outcome?.alive || {};
+      notify(ctx.t('std.refreshed', { ours: a.ours ?? 0, offline: a.offline ?? 0, notYours: a.notYours ?? 0 }));
+    } catch (err) {
+      notify(ctx.t('std.refreshFailed', { reason: err?.message || String(err) }), { kind: 'warning' });
+    } finally {
+      refresh.disabled = false;
+      refresh.textContent = ctx.t('std.refreshAll');
+      draw();
+    }
+  }, { signal: ctx.signal });
   const el = h('div', { class: 'std-list' },
     h('div', { class: 'std-list-tools' },
       h('label', { class: 'visually-hidden', for: search.id }, ctx.t('std.search')), search, filter, count),
-    rows, h('div', { class: 'std-list-foot' }, more));
+    rows, h('div', { class: 'std-list-foot' }, refresh, more));
   let current = selected;
   let release = null;
 
