@@ -189,16 +189,26 @@ export function nodeView(ctx, svc, nodeId, { heading = null } = {}) {
   return el;
 }
 
+// A tap on a disabled option says why it is disabled, in a toast: the reason is the label's
+// title (setDisabled's why). An enabled option, or one with no reason, shows nothing.
+export function tapWhy(ctx, label, input) {
+  label.addEventListener('click', () => {
+    if (input.disabled && label.title) ctx.notify(label.title, { kind: 'info' });
+  }, { signal: ctx.signal });
+  return label;
+}
+
 // The road (W-28d): a segmented switch of radios in the page's button style, not a native
 // select, so it matches the fields and buttons in every theme and has no browser popup.
 // `value` reads and sets the checked one; setDisabled(value, on, why) with why as the option's
-// tooltip; 'change' bubbles from the radios.
+// tooltip, and as a toast when a disabled option is tapped (a phone has no hover, so the tooltip
+// alone never showed there); 'change' bubbles from the radios.
 export function roadSwitch(ctx, nodeId) {
   const name = `road-${nodeId}-${lists += 1}`;
   const radios = ['auto', 'mqtt', 'mesh', 'relay'].map((r) => h('input', { type: 'radio', name, value: r, class: 'seg-input' }));
   const el = h('fieldset', { class: 'seg road' },
     h('legend', { class: 'visually-hidden' }, ctx.t('road.legend')),
-    radios.map((input) => h('label', { class: 'seg-option' }, input, h('span', {}, ctx.t(`tile.road.${input.value}`)))));
+    radios.map((input) => tapWhy(ctx, h('label', { class: 'seg-option' }, input, h('span', {}, ctx.t(`tile.road.${input.value}`))), input)));
   radios[0].checked = true;
   Object.defineProperty(el, 'value', {
     get: () => radios.find((r) => r.checked)?.value || 'auto',
