@@ -253,6 +253,15 @@ test('who can relay: yours, fresh, an Observer lou-20, relaying, and not the tar
   assert.equal(noRelayWhy(rules, [dev({}, { relay: false }), target], target, now).code, 'none.relayOff');
   assert.equal(noRelayWhy(rules, [dev({}, { state: 'offline' }), target], target, now).code, 'none.relayNotHeard');
   assert.equal(noRelayWhy(rules, [target], target, now).code, 'none.relayCannot');
+  // a stale alive, but an answer over MQTT within two intervals and a minute: heard (2026-12-19)
+  assert.equal(why(dev({ lastHeardMqtt: iso(2) }, { at: iso(50) })), null);
+  assert.equal(why(dev({ lastHeardMqtt: iso(40) }, { at: iso(50) })), 'relayNotHeard');
+  assert.equal(why(dev({ lastHeardMqtt: iso(2) }, { at: iso(50), state: 'not-yours' })), 'relayNotHeard', 'not yours stays no');
+  assert.equal(why(dev({ lastHeardMqtt: iso(2) }, { at: iso(50), relay: false })), 'relayOff');
+  // a mesh-only node never heard is no reason: the Observer's own reason is said
+  const solar = { node: 'C0FFEE00', key: 'C0FFEE00'.padEnd(64, '0'), name: 'solar', ver: ONLY20, alive: null };
+  assert.equal(noRelayWhy(rules, [solar, dev({}, { relay: false }), target], target, now).code, 'none.relayOff');
+  assert.equal(noRelayWhy(rules, [solar, target], target, now).code, 'none.relayCannot');
   // candidates: known to hear the target first, then a stored path, then unknown, then known not to
   const k = (n) => `${n}${n}${n}${n}000${n}${String(n).repeat(56)}`;
   const many = ['A', 'B', 'D', 'E'].map((n) => dev({ node: k(n).slice(0, 8), key: k(n), name: n }));
