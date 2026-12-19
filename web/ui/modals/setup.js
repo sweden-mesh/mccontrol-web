@@ -1,4 +1,4 @@
-// Setup (W-20d, proposal §2.5): one modal with seven tabs, in the order an owner meets them. Each
+// Setup (W-20d, proposal §2.5): one modal with eight tabs (the debug report, 2026-12-19), in the order an owner meets them. Each
 // tab has its own address, "#setup/<tab>/<args>", so a link, Back and the old routes land on it
 // ("#/groups/<name>" -> "#setup/groups/<name>"; "#setup" is the first tab). The tabs are links in
 // one row (it scrolls sideways on a phone), the current one marked aria-current: choosing one is
@@ -9,6 +9,7 @@ import * as node from '../screens/setup.js';
 import { renderConnections, renderWarnings } from '../screens/settings.js';
 import * as groups from '../screens/groups.js';
 import * as sets from '../screens/sets.js';
+import * as debugReport from '../screens/debug-report.js';
 import { tabScreen } from '../screens/key-kit.js';
 import { installState, promptInstall, readVersion } from '../update.js';
 
@@ -43,6 +44,7 @@ export const TABS = Object.freeze({
   sets: { label: 'setup.tab.sets', route: 'sets', render: sets.render },
   warnings: { label: 'setup.tab.warnings', route: 'settings', render: renderWarnings },
   display: { label: 'setup.tab.display', route: 'settings', render: display },
+  debug: { label: 'setup.tab.debug', route: 'settings', render: debugReport.render },
 });
 
 // Older names of a tab: "#setup/settings" (the old settings screen) and "#setup/area" (the area

@@ -55,7 +55,12 @@ function syncOpen(box) {
   if (!box.children.length && open) box.hidePopover();
 }
 
+// The debug log hears every toast (ui/debug.js); nothing else may depend on this.
+let tap = null;
+export function onNotify(fn) { tap = fn; }
+
 export function notify(text, { kind = 'info', actions = [], timeout = 10000 } = {}) {
+  try { tap?.(text, kind); } catch { /* the log's problem */ }
   const box = region();
   if (!box) return () => {};
   const close = h('button', { type: 'button', class: 'toast-close' }, strings('app.close'));

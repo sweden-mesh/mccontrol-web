@@ -37,6 +37,7 @@ import { bindKey, handleKey, onKeysChange } from './keys.js';
 import { startAutomation } from './automation.js';
 import { startBook } from './book.js';
 import { mountUsbDebug } from './usb-debug.js';
+import { startDebug } from './debug.js';
 import './tiles/index.js';
 import './modals/index.js';
 
@@ -219,6 +220,7 @@ async function start() {
       startAutoRegistration();
     }
   } catch (err) { console.warn('key store unavailable:', err); }
+  try { startDebug(); } catch (err) { console.warn('the debug log is off:', err); }
   // A newer release is taken before the unlock screen is shown, not after the key is unlocked.
   version = await readVersion();
   if (!isDemo() && gated()) await freshenFirst({ version: version.version });
