@@ -41,6 +41,16 @@ function aliveFresh(alive, now) {
   return Number.isFinite(at) && now - at <= (2 * every + 60) * 1000;
 }
 
+// Heard lately: its alive is fresh, or it answered a command over MQTT within the same time. The
+// alive is read by the scan, which runs at most once an hour by itself (lib/discovery), so an
+// Observer that answered `ver` a minute ago was "not heard" for half of every hour (a tester's two
+// lou-22 Observers, 2026-12-19).
+function heardLately(device, now) {
+  const a = device?.alive;
+  if (aliveFresh(a, now)) return true;
+  return aliveFresh({ at: device?.lastHeardMqtt, interval: a?.interval }, now);
+}
+
 // Does the node say it relays? Its alive's flag, or its own OK to `set relay` since (jobs.js
 // keeps that as `relay`); null when its alive is not ours or says neither.
 export function relaying(alive) {
@@ -57,7 +67,7 @@ export function relayRefusal(rules, relay, target, now = Date.now()) {
   const vars = { name: relay.name || relay.node };
   if (target && relay.node === target.node) return { code: 'relaySelf', vars };
   const a = relay.alive;
-  if (!relay.key || !a || a.state !== 'online' || !aliveFresh(a, now)) return { code: 'relayNotHeard', vars };
+  if (!relay.key || !a || a.state !== 'online' || !heardLately(relay, now)) return { code: 'relayNotHeard', vars };
   if (!(a.flags & ALIVE_UPLINK) || rules.canRelay(a.version || relay.ver) !== true) return { code: 'relayCannot', vars };
   if (relaying(a) !== true) return { code: 'relayOff', vars };
   return null;
@@ -123,7 +133,10 @@ export function relayCandidates(rules, devices, target, now = Date.now()) {
 // telling reason among the owner's nodes (switched off, before not heard, before none that could).
 export function noRelayWhy(rules, devices, target, now = Date.now()) {
   if (relayCandidates(rules, devices, target, now).length) return null;
-  const why = devices.filter((d) => d.node !== target?.node).map((d) => relayRefusal(rules, d, target, now));
+  // Only a node that could relay has a reason worth saying: a mesh-only node never heard over MQTT
+  // is not "a relay not heard".
+  const could = (d) => rules.canRelay(d.alive?.version || d.ver) !== false && !rules.deviceMeshOnly(d);
+  const why = devices.filter((d) => d.node !== target?.node && could(d)).map((d) => relayRefusal(rules, d, target, now));
   for (const code of ['relayOff', 'relayNotHeard']) {
     const hit = why.find((w) => w?.code === code);
     if (hit) return { code: `none.${code}`, vars: hit.vars };
