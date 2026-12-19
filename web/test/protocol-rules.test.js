@@ -112,3 +112,15 @@ test('advert and advert.zerohop travel from lou-21, exactly (L21-I8)', () => {
   }
   assert.equal(rules.admits(lou21, 'advert now'), false);
 });
+
+test("an Observer's alive names it in short, o-lou-..., and it still reads as an Observer that can relay", () => {
+  // The firmware's 31-character alive field (2026-12-05); a beta tester's lou-22 Observers, 2026-12-19.
+  for (const v of ['o-lou-22-asarrc-24b0b17', 'o-lou-22rc-asarrc-127d3347']) {
+    assert.equal(rules.revision(v), 22, v);
+    assert.equal(rules.features(v), 'asarrc', v);
+    assert.equal(rules.meshOnly(v), false, v);
+    assert.equal(rules.canRelay(v), true, v);
+  }
+  assert.equal(rules.meshOnly('lou-22-asarrc-'), true, 'a mesh-only alive stays mesh-only');
+  assert.equal(rules.canRelay('lou-22-asarrc-'), false);
+});
