@@ -95,8 +95,11 @@ export function rulesFrom({ denylist, cautions, commands, firmware, facts }) {
 
   // A node's alive names its version without the board and MeshCore prefix
   // (`lou-20rc-arrc-observer-60407864`): read it as `-lou-...`, like `ver`'s answer.
+  // An Observer's alive shortens its tag to `o-lou-22-asarrc-24b0b17` (the firmware's 31-character
+  // field, 2026-12-05): read it as `-lou-22-asarrc-observer-24b0b17`.
   const lower = (versionText) => {
     const text = (versionText || '').toLowerCase();
+    if (text.startsWith('o-lou-')) return `-${text.slice(2).replace(/-([0-9a-f]+)$/, '-observer-$1')}${/-[0-9a-f]+$/.test(text) ? '' : '-observer'}`;
     return text.startsWith('lou-') ? `-${text}` : text;
   };
 
