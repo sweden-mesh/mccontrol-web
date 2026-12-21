@@ -105,8 +105,8 @@ html[data-layout="standard"] body { padding: 0; }
 .std-row-name { grid-column: 2; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .std-row-sub { grid-column: 2; font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .std-empty { padding: 12px 14px; }
-.std-list-foot { margin-top: auto; padding: 12px 14px; }
-.std-more { width: 100%; }
+.std-list-foot { display: grid; gap: 8px; margin-top: auto; padding: 12px 14px; }
+.std-more, .std-refresh { width: 100%; }
 
 /* The detail: top panel and tabs */
 .std-detail { display: flex; flex-direction: column; min-height: 0; }
