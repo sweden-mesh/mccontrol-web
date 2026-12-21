@@ -1,6 +1,7 @@
-// Which plane a node speaks (IATA-2 §7), a port of mccontrol-cli's actions.scheme: mcc3 when its
-// alive opened under our key (and it has not since been rekeyed away) or its version is lou-20 or
-// later; else 'old', the per-node IATA scheme of lou-19 and older. lou-20 takes both.
+// Which plane a node speaks (IATA-2 §7), a port of mccontrol-cli's actions.scheme: mcc3 when it
+// has an alive of its own (one that does not open with our key too: only lou-20 and later send
+// one, and a node rekeyed to us waits for our first mcc3 command, W-72) or its version is lou-20
+// or later; else 'old', the per-node IATA scheme of lou-19 and older. lou-20 takes both.
 //
 // An area act (a county, from the nodes' own `region home` in their alive) is one sealed command
 // per node, in random order, spaced so the fleet does not reboot and re-announce at one instant:
@@ -28,7 +29,7 @@ export function oldLoginSuspected(rules, device) {
 
 export function scheme(rules, device) {
   const alive = device?.alive;
-  if (alive && alive.state !== 'not-yours') return 'mcc3';
+  if (alive) return 'mcc3';
   if (oldLoginSuspected(rules, device)) return 'old';
   if (speaksMcc3(rules, device?.ver)) return 'mcc3';
   // Added by its key, nothing read from it yet (a node without MQTT cannot say its version before
@@ -40,13 +41,14 @@ export function scheme(rules, device) {
 }
 
 // Why scheme() took what it took (W-41: say which scheme is guessed): { scheme, why, guess }.
-// why: 'alive' (its alive opened under our key), 'oldLogin' (lou-20 found the old way, no alive of
+// why: 'alive' (its alive opened under our key), 'notYours' (it sends an alive, sealed to another
+// key), 'oldLogin' (lou-20 found the old way, no alive of
 // its own), 'version' (its version says), 'addedByKey' (nothing read from it yet: the new way),
 // 'fallback' (nothing says: the old way). guess is true when nothing the node sent decided it.
 export function schemeWhy(rules, device) {
   const s = scheme(rules, device);
   const alive = device?.alive;
-  if (alive && alive.state !== 'not-yours') return { scheme: s, why: 'alive', guess: false };
+  if (alive) return { scheme: s, why: alive.state === 'not-yours' ? 'notYours' : 'alive', guess: false };
   if (oldLoginSuspected(rules, device)) return { scheme: s, why: 'oldLogin', guess: true };
   if (device?.ver && rules.revision(device.ver) !== null && rules.revision(device.ver) !== undefined) return { scheme: s, why: 'version', guess: false };
   return { scheme: s, why: s === 'mcc3' ? 'addedByKey' : 'fallback', guess: true };

@@ -73,7 +73,7 @@ test('the scheme per node: an alive that opens, or lou-20 and later, is mcc3; el
   assert.equal(scheme(rules, { ver: null }), 'old');
   assert.equal(scheme(rules, { ver: LOU19, alive: { state: 'online' } }), 'mcc3');
   assert.equal(scheme(rules, { ver: LOU19, alive: { state: 'offline' } }), 'mcc3');
-  assert.equal(scheme(rules, { ver: LOU19, alive: { state: 'not-yours' } }), 'old');
+  assert.equal(scheme(rules, { ver: LOU19, alive: { state: 'not-yours' } }), 'mcc3', 'an alive of its own, ours or not, is lou-20 or later');
   assert.equal(oldRegion({ region: 'jkg' }), 'JKG');
   assert.equal(oldRegion({ region: '', fleet: { iatas: ['GOT'] } }), 'GOT', "Beacon's IATA when none is stored");
   assert.equal(oldRegion({ region: '' }), null);
@@ -218,6 +218,36 @@ test('a sealed answer over MQTT that opens clears "no longer yours" without wait
   assert.equal(d.alive.region, 'se-jkp');
 });
 
+test('W-72: a node whose alive does not open with our key can still be sent to (it may wait for us after a rekey)', () => {
+  const key = 'B'.repeat(64);
+  for (const d of [{ node: 'BBBBBBBB', key, region: '', alive: { state: 'not-yours' } },
+    { node: 'BBBBBBBB', key, region: 'JKG', alive: { state: 'not-yours' } },
+    { node: 'BBBBBBBB', key, region: '', ver: LOU19, alive: { state: 'not-yours' } }]) {
+    assert.equal(scheme(rules, d), 'mcc3');
+    assert.equal(blocker(rules, { command: 'get name', device: d }), null);
+  }
+});
+
+test('W-72: the rekey takeover: the old owner\'s alive is still out, the new key sends, the node answers and becomes yours', async () => {
+  const retained = { [mcc3.aliveTopic(NODE)]: mcc3.sealAlive(mcc3.ownerKeys(otherOwnerKey(), NODE), aliveFields()) };
+  const devices = [{ node: NODE, key: NODE, region: '', name: 'habo' }];          // added by its key, nothing read
+  const nodes = [{ handle: node, commandKey: owner.publicKeyHex }];               // rekeyed: waits for our first command
+  const { jobs, stores, broker } = await setup({ retained, devices, nodes });
+  await jobs.discoverAlive({ waitSecs: 0.4 });
+  let d = await stores.devices.get(N);
+  assert.equal(d.alive.state, 'not-yours');
+  assert.equal(blocker(rules, { command: 'get name', device: d }), null, 'Send stays open');
+  const out = await jobs.send({ command: 'get name', nodes: [N] });
+  assert.equal(out.outcomes[0].event.topic, `mcc/cmd/${NODE}`);
+  assert.equal(broker.opened.length, 1, 'the node opened our command');
+  d = await stores.devices.get(N);
+  assert.equal(d.lastResult.verified, true);
+  assert.equal(d.alive.state, 'online', 'its answer opened with our key: yours');
+  retained[mcc3.aliveTopic(NODE)] = M.alive[0].payload;                           // its next alive is sealed to us
+  await jobs.discoverAlive({ waitSecs: 0.4 });
+  assert.equal((await stores.devices.get(N)).alive.state, 'online');
+});
+
 test('a node added by its key, with no version and no IATA code, takes mcc3: the old scheme could not be tried', () => {
   const key = 'B'.repeat(64);
   assert.equal(scheme(rules, { node: 'BBBBBBBB', key, region: '' }), 'mcc3');
@@ -237,11 +267,11 @@ test('which scheme, and whether it is a guess (W-41): only what the node sent de
   assert.deepEqual(why({ node: 'BBBBBBBB', key, region: '' }), ['mcc3', 'addedByKey', true]);
   assert.deepEqual(why({ node: 'BBBBBBBB', key, region: 'JKG' }), ['old', 'fallback', true]);
   assert.deepEqual(why({ ver: null }), ['old', 'fallback', true]);
-  assert.deepEqual(why({ ver: LOU19, alive: { state: 'not-yours' } }), ['old', 'version', false]);
+  assert.deepEqual(why({ ver: LOU19, alive: { state: 'not-yours' } }), ['mcc3', 'notYours', false]);
   for (const lang of ['en', 'sv']) {
     const strings = JSON.parse(readFileSync(new URL(`../i18n/${lang}.json`, import.meta.url), 'utf8'));
     for (const k of ['std.scheme', 'scheme.mcc3', 'scheme.old', 'scheme.guessShort', 'road.meshNone', 'send.res.relayRefused',
-      ...['alive', 'version', 'oldLogin', 'addedByKey', 'fallback'].map((w) => `scheme.why.${w}`)]) {
+      'alive.takeOver', ...['alive', 'notYours', 'version', 'oldLogin', 'addedByKey', 'fallback'].map((w) => `scheme.why.${w}`)]) {
       assert.ok(strings[k] && !/—|–/.test(strings[k]), `${lang} ${k}`);
     }
   }

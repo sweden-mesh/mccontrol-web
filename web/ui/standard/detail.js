@@ -167,7 +167,8 @@ function overview(ctx, svc, device, st, release, onPick, onTab) {
   byHand?.addEventListener('click', () => onTab('firmware'), { signal: ctx.signal });
   updateNow?.addEventListener('click', () => runUpdate(ctx, svc, device, release, { out: updateOut, control: updateNow, redraw: () => dataChanged('devices') }), { signal: ctx.signal });
   // "No longer yours": its alive message stopped opening with this key. Say what that usually
-  // means and offer to read the alive messages again (nothing is sent to the node).
+  // means and offer to read the alive messages again (nothing is sent to the node). Sending stays
+  // open: a node rekeyed to this key waits for its first command (W-72).
   let notYours = null;
   if (device.alive?.state === 'not-yours') {
     const again = h('button', { type: 'button', class: 'tool std-small' }, ctx.t('alive.checkAgain'));
@@ -181,7 +182,7 @@ function overview(ctx, svc, device, st, release, onPick, onTab) {
         if (fresh?.alive?.state === 'not-yours') { said.textContent = ctx.t('alive.stillNotYours'); again.disabled = false; } else dataChanged('devices');
       } catch (e) { said.textContent = e.code === 'locked' ? ctx.t('send.locked') : e.message; again.disabled = false; }
     }, { signal: ctx.signal });
-    notYours = h('p', { class: 'std-not-yours' }, ctx.t('alive.notYoursWhy'), ' ', again, ' ', said);
+    notYours = h('p', { class: 'std-not-yours' }, ctx.t('alive.takeOver'), ' ', ctx.t('alive.notYoursWhy'), ' ', again, ' ', said);
   }
   // W-64: a node without Wi-Fi is not on Beacon, so its battery is read by hand: one signed
   // `get sensors` on the road the Send panel shows, only when pressed, never on a timer.
