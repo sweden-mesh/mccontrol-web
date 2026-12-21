@@ -22,7 +22,7 @@ export const id = 'results';
 export const title = 'tile.results';
 
 const SHOWN = 30;
-const KIND_STATE = Object.freeze({ ok: 'ok', refused: 'alert', forged: 'alert', silent: 'warn', summary: 'unknown' });
+const KIND_STATE = Object.freeze({ ok: 'ok', refused: 'alert', forged: 'alert', silent: 'warn', summary: 'unknown', notBack: 'unknown', notUpdated: 'alert' });
 
 export function render(ctx) {
   const body = h('div', { class: 'tile-fill results-tile' });
@@ -74,7 +74,7 @@ function fill(ctx, svc, body) {
       const kind = resultKind(e);
       const x = explainEvent(ctx, svc, e, byNode[e.node] || null);
       const who = e.node ? names[e.node] || e.node : areaName(svc.data.areas, e.region);
-      const what = kind === 'ok' ? x.text : kind === 'refused' ? x.text : kind === 'summary' ? e.note : '';
+      const what = ['ok', 'refused', 'notBack', 'notUpdated'].includes(kind) ? x.text : kind === 'summary' ? e.note : '';
       const button = h('button', { type: 'button', class: 'result-row', 'data-id': e.id },
         h('span', { class: 'res-time' }, clockTime(ctx, e.at, now)),
         h('span', { class: 'res-who', title: e.node ? full[e.node] || e.node : areaName(svc.data.areas, e.region) }, who),

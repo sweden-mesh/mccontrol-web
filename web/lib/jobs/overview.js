@@ -110,7 +110,7 @@ export function fleetCounts(devices, { now, hours, rules }) {
   const regions = new Map();
   const versions = new Map();
   let heard = 0; let quiet = 0; let unknown = 0;
-  const results = { ok: 0, refused: 0, silent: 0, forged: 0 };
+  const results = { ok: 0, refused: 0, silent: 0, forged: 0, notBack: 0, notUpdated: 0 };
   for (const d of devices) {
     regions.set(d.region, (regions.get(d.region) || 0) + 1);
     const v = d.ver ? shortVersion(rules, d.ver) : null;

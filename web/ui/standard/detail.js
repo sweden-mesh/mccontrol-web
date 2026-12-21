@@ -275,7 +275,7 @@ function overview(ctx, svc, device, st, release, onPick, onTab) {
     const recent = list.filter((e) => e.node === device.node).slice(0, 6);
     answered = recent.map((e) => {
       const x = explainEvent(ctx, svc, e, device);
-      const state = { ok: 'ok', refused: 'alert', forged: 'alert', silent: 'warn' }[x.kind] || 'unknown';
+      const state = { ok: 'ok', refused: 'alert', forged: 'alert', silent: 'warn', notUpdated: 'alert' }[x.kind] || 'unknown';
       const open = h('a', { href: `#result/${encodeURIComponent(e.id)}` }, h('code', {}, e.command));
       return h('tr', {}, h('td', { class: 'muted std-time' }, clockTime(ctx, e.at)), h('td', { class: 'muted std-took' }, tookText(ctx, e.tookMs)), h('td', {}, open),
         h('td', {}, stateMark(ctx, state, x.kind === 'ok' ? x.text : x.kind === 'silent' ? ctx.t('history.kind.silent') : x.text)));

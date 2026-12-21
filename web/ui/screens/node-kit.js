@@ -5,6 +5,7 @@ import { codeHelp, codeName } from '../../lib/protocol/results.js';
 import { batteryKnown, batteryReading, NO_READING, shortVersion, voltsText } from '../../lib/jobs/overview.js';
 import { services } from './node-services.js';
 import { unlockHash } from './key-session.js';
+import { resultKind } from '../../lib/store/index.js';
 
 // The screens' stylesheet, linked once (style-src 'self'; no inline style anywhere).
 export function useStyles() {
@@ -154,8 +155,27 @@ function relayHelp(ctx, svc, status) {
 export function explainEvent(ctx, svc, e, device = null) {
   if (e.code === null && e.node === null) return { kind: 'summary', text: e.note, help: '' };
   if (e.verified === false) return explain(ctx, svc, { verified: false });
+  if (e.restart && ['ok', 'notBack', 'notUpdated'].includes(resultKind(e))) return explainRestart(ctx, e);
   if (e.code === null) return explain(ctx, svc, null, null, e.road, e.relay, e.advice);
   return explain(ctx, svc, { code: e.code, reply: e.reply, verified: e.verified, ok: e.code === 0, command: e.command }, device, e.road, null, e.advice);
+}
+
+// A command that restarts the node, by what its boot alive said (W-73) and, after `ota update`, its
+// `ver` (W-74). Not back yet is no error: a restart can take longer than the wait.
+export function explainRestart(ctx, e) {
+  const r = e.restart;
+  const said = e.reply ? `${ctx.t('send.res.nodeSaid', { reply: e.reply.replace(/^>\s*/, '') })} ` : '';
+  if (r.state === 'notBack') {
+    return { kind: 'notBack', text: ctx.t('send.res.notBack', { mins: Math.max(1, Math.round((r.waitedSecs || 0) / 60)) }),
+      help: `${said}${ctx.t('send.res.notBackHelp')}` };
+  }
+  const back = ctx.t('send.res.backAfter', { secs: r.afterSecs ?? '?' });
+  if (r.updated === true) return { kind: 'ok', text: ctx.t('send.res.updated', { version: r.version }), help: back };
+  if (r.updated === false) {
+    return { kind: 'notUpdated', text: ctx.t('send.res.stillOn', { version: r.version, target: r.target }),
+      help: `${back} ${r.ota ? ctx.t('send.res.getOta', { reply: r.ota }) : ''}`.trim() };
+  }
+  return { kind: 'ok', text: back, help: `${said}${r.version ? ctx.t('send.res.runs', { version: r.version }) : ''}`.trim() };
 }
 
 // The words under a result's tag: the command (when given), the reply for an ok, the code
@@ -163,7 +183,7 @@ export function explainEvent(ctx, svc, e, device = null) {
 export function resultBody(x, command = null) {
   const cmd = command ? h('code', { class: 'res-cmd' }, command) : null;
   if (x.kind === 'ok') return [[cmd, h('code', { class: 'reply' }, x.text)], x.help];
-  if (x.kind === 'refused') return [[cmd, h('span', {}, x.text)], x.help];
+  if (['refused', 'notBack', 'notUpdated'].includes(x.kind)) return [[cmd, h('span', {}, x.text)], x.help];
   return [[cmd, h('span', {}, x.help)], null];
 }
 

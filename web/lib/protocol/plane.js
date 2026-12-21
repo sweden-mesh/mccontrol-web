@@ -97,6 +97,118 @@ export async function sendMcc3({
   return { topic, payload, result };
 }
 
+// -- a command that restarts the node (W-73, W-74) ---------------------------------------------
+
+// How long to watch for the node to come back, in seconds. A reboot takes well under a minute;
+// `ota update` reboots into update mode, downloads and reboots again (~1 min offline, more on a slow link).
+export const RESTART_WAIT_SECS = Object.freeze({ reboot: 180, clkreboot: 180, 'ota update': 600 });
+export const RETAINED_WAIT_MS = 2000;        // the retained alive comes right after the subscription, or not at all
+export const UPTIME_SLACK_SECS = 30;         // with no alive before, a new one counts when its uptime fits the wait
+const UPDATE_STARTS = /^>?\s*(Updating to |Beginning update)/;
+
+const folded = (command) => String(command || '').toLowerCase().split(/\s+/).filter(Boolean).join(' ');
+
+// Seconds to watch for the node's boot alive after `command`, or null for one that does not restart it.
+export const restartWaitSecs = (command) => RESTART_WAIT_SECS[folded(command)] ?? null;
+
+// Does the node restart after this answer? Not after a refusal, nor after an `ota update` that said
+// anything but that it is updating (up to date, an error). Silence: perhaps.
+export function restarts(command, result) {
+  if (!result) return true;
+  if (!result.ok) return false;
+  if (folded(command) === 'ota update') return UPDATE_STARTS.test(result.reply || '');
+  return true;
+}
+
+// The build an `ota update` answer names: "Updating to v1.19.0-lou-23 (c435adc): ..." gives
+// "v1.19.0-lou-23 (c435adc)"; null when it names none.
+export function updateTarget(reply) {
+  const m = /^>?\s*Updating to (.+?): rebooting/.exec(reply || '');
+  return m ? m[1].trim() : null;
+}
+
+// Does a `ver` answer show the build `target` names? Its short hash (the part in brackets, or all
+// of it when that is a bare hash) found in the answer, or failing a hash its version.
+export function runsBuild(target, verReply) {
+  const t = String(target || '').trim();
+  const ver = String(verReply || '').toLowerCase();
+  if (!t || !ver) return false;
+  const m = /^(.*?)\s*\(([0-9a-fA-F]{6,40})\)$/.exec(t);
+  const bare = /^[0-9a-fA-F]{6,40}$/.test(t);
+  const [version, hashed] = m ? [m[1], m[2].toLowerCase()] : bare ? ['', t.toLowerCase()] : [t, ''];
+  if (hashed) return (ver.match(/[0-9a-f]{6,40}/g) || []).some((x) => x.startsWith(hashed) || hashed.startsWith(x));
+  return Boolean(version) && ver.includes(version.toLowerCase());
+}
+
+// sendMcc3 for a command that restarts the node, then watch its alive until it is back: on one
+// connection the node's own `mcc/alive/<KEY>` is read first (the retained one is the alive before),
+// the command published, and its answer and the alive watched together. The node is back when an
+// alive that opens under our key has a higher boot counter than the one before (`before`, the
+// device's kept alive, when the retained one did not come); with no alive before at all, when its
+// uptime fits inside the wait. The node often restarts before it answers, so silence is no failure.
+// `secrets` as openAliveWith's. `clock` (ms) and `sleep(ms)` are the tests' to replace.
+//
+// Resolves to { topic, payload, result, watch: { state, afterSecs, waitedSecs, fields, gone } }:
+// state 'back', 'notBack' (nothing within `waitSecs`), 'noRestart' (a refusal, or an `ota update`
+// that did not start) or 'stopped' (cancelled). `gone`: the will (an empty alive) was seen.
+export async function sendRestartMcc3({
+  config, handle, keys, secrets, nodeKeyHex, command, counter, before = null, waitSecs = null, ttl, progress, signal, connect,
+  now = nowSecs(), clock = () => performance.now(), sleep = (ms) => new Promise((r) => { setTimeout(r, ms); }),
+}) {
+  const key = nodeKey(nodeKeyHex || '');
+  if (!key) throw new Mcc3Error('mcc3 needs the node\'s whole public key (64 hex)');
+  const total = waitSecs ?? restartWaitSecs(command) ?? RESTART_WAIT_SECS.reboot;
+  const node = key.slice(0, NODE_HEX_LEN);
+  const { rid } = session();
+  const payload = sealCommand(handle, key, counter, now + (ttl || config.ttl_secs || DEFAULT_TTL_SECS), rid, command, { keys });
+  const topic = commandTopic(key);
+  const reply = replyTopic(rid);
+  const aliveTopic = `${TOPIC_ROOT}alive/${key}`;
+  let result = null;
+  let alives = [];
+  const onMessage = (msgTopic, bytes) => {
+    if (msgTopic === aliveTopic) { alives.push(openAliveWith(handle, secrets, key, bytes)); return; }
+    if (msgTopic !== reply) return;
+    let r;
+    try { r = openResult(keys, bytes); } catch { return; }
+    if (r.counter !== counter) return;
+    result = Object.freeze({ ...makeResult(node, counter, r.code, r.command || command, r.reply, true), clock: r.clock || null });
+  };
+  const watch = { state: 'notBack', afterSecs: null, waitedSecs: 0, fields: null, gone: false };
+  const client = await connectPlane(config, { connect, onMessage, now });
+  try {
+    await client.subscribe([{ topic: aliveTopic, qos: 1 }]);
+    let start = clock();
+    while (!alives.length && clock() - start < RETAINED_WAIT_MS && !signal?.aborted) await sleep(100);
+    const first = alives[0] || null;
+    alives = [];
+    const base = first?.[0] === 'ours' ? first[1] : (Number.isFinite(before?.boot) ? before : null);
+    await client.subscribe([{ topic: reply, qos: 1 }]);
+    await client.publish(topic, payload, { qos: 1 });
+    start = clock();
+    for (;;) {
+      const elapsed = (clock() - start) / 1000;
+      const came = alives;
+      alives = [];
+      for (const [state, fields] of came) {
+        if (state === 'empty') watch.gone = true;
+        else if (state === 'ours' && (base ? fields.boot > base.boot : fields.uptime <= elapsed + UPTIME_SLACK_SECS)) {
+          Object.assign(watch, { state: 'back', afterSecs: Math.round(elapsed), fields });
+        }
+      }
+      if (watch.state === 'back') break;
+      if (result && !restarts(command, result)) { watch.state = 'noRestart'; break; }
+      if (progress?.(Math.min(elapsed, total), total, result ? [node] : []) || signal?.aborted) { watch.state = 'stopped'; break; }
+      if (elapsed >= total) break;
+      await sleep(Math.min(200, Math.max(0, (total - elapsed) * 1000)));
+    }
+    watch.waitedSecs = Math.round((clock() - start) / 1000);
+  } finally {
+    await client.close();
+  }
+  return { topic, payload, result, watch };
+}
+
 // Have the relay with `relayKeyHex` transmit `body` (a mesh request from its sub-type byte on) to
 // the target by `route` (0 direct along `path`, 1 flood, 2 flood-wide), and wait for its sealed
 // result on this session's RID. `keys` are the RELAY's: a result opens only under its K_fwd, and

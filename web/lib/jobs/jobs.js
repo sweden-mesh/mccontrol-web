@@ -33,7 +33,8 @@
 // history store as it comes; reads are kept on the device; `ver` and `get name` update it.
 import { configFor, discover as realDiscover, send as realSend, DISCOVERY_COMMAND } from '../protocol/transport.js';
 import {
-  forwardMcc3 as realForwardMcc3, guestKeysWith, newer, openNodeWith, scanAlive as realScanAlive, sendMcc3 as realSendMcc3,
+  forwardMcc3 as realForwardMcc3, guestKeysWith, newer, openNodeWith, restartWaitSecs, runsBuild, scanAlive as realScanAlive,
+  sendMcc3 as realSendMcc3, sendRestartMcc3 as realSendRestart, updateTarget,
 } from '../protocol/plane.js';
 import { FLAG_ZERO_HOP, commandTopic as mcc3Topic, deriveKeys, openNodeEntry } from '../protocol/mcc3.js';
 import { DEFAULT_TTL_SECS } from '../protocol/constants.js';
@@ -113,7 +114,7 @@ export const valueOf = (reply) => String(reply || '').replace(/^>\s*/, '').trim(
 
 export function createJobs({
   ring, stores, rules, brokers, results, transport = { send: realSend, discover: realDiscover }, connect,
-  plane = { send: realSendMcc3, scan: realScanAlive, forward: realForwardMcc3 }, random = Math.random, readingsLoader = loadReadings,
+  plane = { send: realSendMcc3, scan: realScanAlive, forward: realForwardMcc3, restart: realSendRestart }, random = Math.random, readingsLoader = loadReadings,
   waitSecs = null, sleep = sleepFor, configExtra = {}, configOf = (region) => configFor(brokers, region),
   companion = () => null, meshSend = realMeshSend, meshAfterMins = () => MESH_AFTER_MINS, mqttSeen = null,
   now = () => Date.now(), readOnly = false, hopHandle = null, observerName = null,
@@ -217,10 +218,10 @@ export function createJobs({
     return Number.isFinite(t0) ? now() - t0 : null;
   };
 
-  async function land(device, command, topic, result, batch, note = '', road = 'mqtt', relay = null, how = {}) {
+  async function land(device, command, topic, result, batch, note = '', road = 'mqtt', relay = null, how = {}, extra = {}) {
     const event = await stores.history.append({
       tookMs: took(device),
-      batch, node: device.node, region: null, command, topic, note, road, relay,
+      batch, node: device.node, region: null, command, topic, note, road, relay, ...extra,
       advice: how ? await advise(device, command, result, road, how) : [],     // false: nothing went on the air
       code: result ? result.code : null,
       codeName: result && result.code !== null ? codeName(results, result.code) : null,
@@ -229,8 +230,13 @@ export function createJobs({
     });
     const changes = {
       lastSent: event.at,
-      lastResult: { at: event.at, command, code: event.code, codeName: event.codeName, verified: event.verified },
+      lastResult: { at: event.at, command, code: event.code, codeName: event.codeName, verified: event.verified,
+        ...(extra.restart ? { restart: extra.restart } : {}) },
     };
+    if (extra.restart?.state === 'back') {        // its boot alive proves it is there
+      changes.lastHeard = event.at;
+      changes.lastHeardMqtt = event.at;
+    }
     if (result && result.verified !== false) {
       changes.lastHeard = event.at;      // a refusal too proves it is there
       changes[road === 'mqtt' ? 'lastHeardMqtt' : 'lastHeardMesh'] = event.at;   // the auto road asks which way
@@ -265,11 +271,51 @@ export function createJobs({
       onProgress?.({ phase: 'waiting', road: 'mqtt', node: device.node, name: label(device), index, count, elapsed, total, answered: answered.length });
       return Boolean(signal?.aborted);
     };
+    if (restartWaitSecs(command) && plane.restart) return sendRestart(handle, device, command, { key, keys, counter, batch, signal, progress, note });
     const { topic, result } = await plane.send({
       config: config(''), handle, keys, nodeKeyHex: key, command, counter, waitSecs: wait(), progress, signal, connect,
     });
     const event = await land(device, command, topic, result, batch, note || 'mcc3');
     return { device, result, event, v2: false, mcc3: true, road: 'mqtt' };
+  }
+
+  // A command that restarts the node (W-73): sent, then its boot alive watched for (plane.js), so a
+  // node that restarts before it answers is not a silence. After `ota update` and the alive (W-74),
+  // one `ver` is held against the build the answer named; on a mismatch `get ota` says why. The
+  // update is never sent again. The event carries `restart` { state, afterSecs, version?, target?,
+  // updated?, ota? } and lands last, so the newest row is the verdict.
+  async function sendRestart(handle, device, command, { key, keys, counter, batch, signal, progress, note }) {
+    const secrets = await loadSecrets();
+    const before = Object.keys(secrets).length;
+    const { topic, result, watch } = await plane.restart({
+      config: config(''), handle, keys, secrets, nodeKeyHex: key, command, counter, before: device.alive || null,
+      waitSecs: restartWaitSecs(command), progress, signal, connect,
+    });
+    if (Object.keys(secrets).length !== before) await saveSecrets(secrets);
+    const restart = { state: watch.state, afterSecs: watch.afterSecs, waitedSecs: watch.waitedSecs, gone: watch.gone };
+    if (watch.state === 'back') {
+      const rec = aliveRecord(watch.fields, 'online', now());
+      await stores.devices.update(device.node, { alive: rec, ...(rec.version ? { ver: rec.version.slice(0, 60) } : {}) });
+      restart.version = watch.fields.version || null;
+    }
+    const t0 = began.get(device.node);
+    if (watch.state === 'back' && command.toLowerCase().split(/\s+/).join(' ') === 'ota update') {
+      restart.target = updateTarget(result?.reply);
+      const fresh = (await stores.devices.get(device.node)) || device;
+      const ver = await sendSealed(handle, fresh, 'ver', { batch, signal });
+      const text = valueOf(ver.result?.reply);
+      if (ver.result?.ok && text) {
+        restart.version = text.split(' (Build')[0];
+        if (restart.target) restart.updated = runsBuild(restart.target, text);
+        if (restart.updated === false) {
+          const ota = await sendSealed(handle, (await stores.devices.get(device.node)) || fresh, 'get ota', { batch, signal });
+          restart.ota = ota.result ? (ota.result.ok ? valueOf(ota.result.reply) : codeName(results, ota.result.code)) : null;
+        }
+      }
+    }
+    if (Number.isFinite(t0)) began.set(device.node, t0);
+    const event = await land(device, command, topic, result, batch, note || 'mcc3', 'mqtt', null, {}, { restart });
+    return { device, result, event, v2: false, mcc3: true, road: 'mqtt', restart };
   }
 
   // One signed command to one device over MQTT: { device, result, event, road } (result null = no answer).
@@ -907,9 +953,19 @@ export function createJobs({
         }
       }
       onStage?.({ stage: 'asking' });
-      const first = await sendOne(handle, device, command, { batch, keys, signal, note: `update to ${target}` });
-      if (!first.result?.ok) return { ok: false, version: device.ver, result: first.result };
-      onStage?.({ stage: 'restarting', reply: first.result.reply });
+      // lou-20 and later: the send itself watches for the boot alive and asks `ver` (sendRestart).
+      const first = await sendOne(handle, device, command, { batch, keys, signal, note: `update to ${target}`,
+        onProgress: (st) => { if (st.elapsed > 2) onStage?.({ stage: 'restarting', elapsed: Math.round(st.elapsed), total: st.total }); } });
+      if (first.result && !first.result.ok) return { ok: false, version: device.ver, result: first.result };
+      if (first.restart?.state === 'back') {
+        const version = (await stores.devices.get(node)).ver;
+        if (version && want !== null && (rules.revision(version) ?? -1) >= want) {
+          onStage?.({ stage: 'done', version });
+          return { ok: true, version };
+        }
+      }
+      if (!first.result?.ok && first.restart?.state !== 'back') return { ok: false, version: device.ver, result: first.result };
+      onStage?.({ stage: 'restarting', reply: first.result?.reply });
       const started = Date.now();
       while (!signal?.aborted && (Date.now() - started) / 1000 < maxSecs) {
         await sleep(pollSecs * 1000, signal);

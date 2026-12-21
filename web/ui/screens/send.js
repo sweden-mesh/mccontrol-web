@@ -21,7 +21,7 @@ import { brokerText } from './key-register.js';
 import { areaName, nodeAreas } from '../../lib/discovery/areas.js';
 import { areaOf } from '../../lib/jobs/scheme.js';
 import {
-  byName, confirm, explain, field, nameOf, outcomeTag, progressLine, screen, withServices, put, resultBody,
+  byName, confirm, explain, explainEvent, field, nameOf, outcomeTag, progressLine, screen, withServices, put, resultBody,
 } from './node-kit.js';
 
 export const route = 'send';
@@ -195,7 +195,8 @@ export function resultList(ctx, svc, out, target) {
         h('span', { class: 'tag tag-unsent' }, ctx.t('send.notSent')),
         h('span', { class: 'res-text' }, o.reason ? ctx.t(`send.why.${o.reason.code}`, o.reason.vars) : ''));
     }
-    const x = explain(ctx, svc, o.result, devices.get(o.node), o.road, o.info, o.event?.advice);
+    const x = o.event?.restart ? explainEvent(ctx, svc, o.event, devices.get(o.node))
+      : explain(ctx, svc, o.result, devices.get(o.node), o.road, o.info, o.event?.advice);
     const how = roadLine(ctx, o);
     return h('li', { class: `res res-${x.kind}` },
       h('span', { class: 'res-name' }, h('a', { href: `#/node/${o.node}` }, o.name)),

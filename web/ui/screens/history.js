@@ -14,7 +14,7 @@ export const route = 'history';
 export const title = 'nav.history';
 
 const PAGE = 100;
-const KINDS = ['ok', 'refused', 'silent', 'forged', 'summary'];
+const KINDS = ['ok', 'refused', 'silent', 'notBack', 'notUpdated', 'forged', 'summary'];
 
 // One CSV cell: quoted, quotes doubled, and a leading = + - @ made inert for spreadsheets.
 export function csvCell(value) {

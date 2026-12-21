@@ -294,13 +294,25 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
     const num = (v) => (Number.isFinite(v) ? v : null);
     return { node: String(r.node).toUpperCase(), route: word(r.route), status: word(r.status), sent: num(r.sent), snr: num(r.snr) };
   };
-  const FIELDS = ['at', 'batch', 'node', 'region', 'command', 'topic', 'code', 'codeName', 'reply', 'verified', 'note', 'road', 'relay', 'advice', 'tookMs'];
+  // What an event keeps of a command that restarts the node (W-73, W-74): how its watch ended,
+  // after how long, and after an update the version it runs, the build it named, whether they
+  // match and what `get ota` said. null for anything else.
+  const RESTART_STATES = ['back', 'notBack', 'noRestart', 'stopped'];
+  const restartShape = (r) => {
+    if (!r || typeof r !== 'object' || !RESTART_STATES.includes(r.state)) return null;
+    const num = (v) => (Number.isFinite(v) && v >= 0 ? Math.round(v) : null);
+    const text = (v) => (typeof v === 'string' && v.length <= 160 ? v : null);
+    return { state: r.state, afterSecs: num(r.afterSecs), waitedSecs: num(r.waitedSecs), gone: r.gone === true,
+      version: text(r.version), target: text(r.target), updated: typeof r.updated === 'boolean' ? r.updated : null, ota: text(r.ota) };
+  };
+  const FIELDS = ['at', 'batch', 'node', 'region', 'command', 'topic', 'code', 'codeName', 'reply', 'verified', 'note', 'road', 'relay', 'advice', 'tookMs', 'restart'];
   const shape = (event) => {
     const out = { v: SCHEMA };
     for (const f of FIELDS) out[f] = event[f] ?? null;
     out.note = out.note || '';
     out.road = ROADS.includes(out.road) ? out.road : 'mqtt';
     out.relay = out.road === 'relay' ? relayShape(out.relay) : null;
+    out.restart = restartShape(out.restart);
     out.tookMs = Number.isFinite(out.tookMs) && out.tookMs >= 0 ? Math.round(out.tookMs) : null;   // send to answer, or to giving up
     out.advice = Array.isArray(out.advice) ? ADVICE.filter((word) => out.advice.includes(word)) : [];   // what silence.js said
     if (out.node) out.node = String(out.node).toUpperCase();
@@ -320,6 +332,7 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
     if (![true, false, null, undefined].includes(r.verified)) return null;
     if (![null, undefined, ...ROADS].includes(r.road)) return null;
     if (r.relay != null && relayShape(r.relay) === null) return null;
+    if (r.restart != null && restartShape(r.restart) === null) return null;
     if (!(str(r.reply, 4000) && str(r.note, 400) && str(r.region, 8) && str(r.topic, 200)
       && str(r.codeName, 60) && str(r.batch, 64))) return null;
     return r;
@@ -459,6 +472,12 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
 export function resultKind(event) {
   if (event.node === null && event.code === null && event.note) return 'summary';
   if (event.verified === false) return 'forged';
+  // A command that restarts the node (W-73, W-74): its boot alive, not its answer, says how it went.
+  const r = event.restart;
+  if (r && (event.code === null || event.code === undefined || event.code === 0)) {
+    if (r.state === 'back') return r.updated === false ? 'notUpdated' : 'ok';
+    if (r.state === 'notBack') return 'notBack';
+  }
   if (event.code === null || event.code === undefined) return 'silent';
   return event.code === 0 ? 'ok' : 'refused';
 }
