@@ -76,6 +76,7 @@ test('read-only: every job that would sign, publish or read the plane refuses be
     checkMeshNode: () => jobs.checkMeshNode({ candidate: { key: w.nodes[4].key, name: 'x' } }),
     checkNeighbours: () => jobs.checkNeighbours({ relay: w.nodes[0].node, target: w.nodes[4].node }),
     readings: () => jobs.readings({ key: w.nodes[2].key }),
+    checkAdded: () => jobs.checkAdded({ node }),
   };
   assert.deepEqual(Object.keys(attempts).sort(), Object.keys(jobs).filter((k) => typeof jobs[k] === 'function' && k !== 'adopt').sort(), 'every job is tried');
   for (const [name, run] of Object.entries(attempts)) {

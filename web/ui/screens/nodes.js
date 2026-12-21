@@ -126,30 +126,67 @@ function discoverForm(ctx, svc, redraw) {
   return form;
 }
 
+// What the look-up after an add found (W-75), as a row for the new node: when it was last seen,
+// and the version and sensors it answered; for a node never seen, what to check on it.
+export function checkedView(ctx, c) {
+  const lines = [];
+  const age = c.lastSeen ? when(ctx, c.lastSeen) : null;
+  if (c.seen === 'online') lines.push(h('p', {}, ctx.t('nodes.check.lastSeen'), ' ', age, ctx.t('nodes.check.online')));
+  else if (c.seen === 'offline' && age) lines.push(h('p', {}, ctx.t('nodes.check.lastSeen'), ' ', age, ctx.t('nodes.check.offlineNow')));
+  else if (c.seen === 'offline') lines.push(h('p', {}, ctx.t('nodes.check.offline')));
+  else if (c.seen === 'history') lines.push(h('p', {}, ctx.t('nodes.check.lastSeen'), ' ', age, '.'));
+  else if (c.seen === 'notYours') lines.push(h('p', { class: 'warn-text' }, ctx.t('nodes.check.notYours')));
+  else if (c.seen === 'heard') lines.push(h('p', {}, age ? [ctx.t('nodes.check.heardAt'), ' ', age, '. '] : null, ctx.t('nodes.check.heard')));
+  else {
+    lines.push(h('p', {}, ctx.t('nodes.check.never')), h('p', { class: 'muted small' }, ctx.t('nodes.check.advice')));
+    return lines;
+  }
+  if (c.outcome === 'silent') lines.push(h('p', { class: 'warn-text' }, ctx.t('nodes.check.silent')));
+  if (c.outcome === 'refused') lines.push(h('p', { class: 'warn-text' }, ctx.t('nodes.check.refused', { command: c.sent[c.sent.length - 1] })));
+  const rows = [['nodes.check.version', c.ver], ['nodes.check.sensors', c.sensors]].filter(([, v]) => v !== null && v !== undefined);
+  if (rows.length) lines.push(h('dl', { class: 'checked' }, rows.map(([k, v]) => [h('dt', {}, ctx.t(k)), h('dd', {}, h('code', {}, v || '–'))])));
+  return lines;
+}
+
 function addForm(ctx, svc, redraw) {
   const key = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', class: 'mono' });
   const name = h('input', { type: 'text', autocomplete: 'off' });
-  const out = h('p', { 'aria-live': 'polite' });
+  const out = h('div', { 'aria-live': 'polite' });
   // A bare key does not say how the node is connected, so the owner says. Connected to the internet
   // (Wi-Fi and MQTT, as an Observer is) comes first and is the start (operator 2026-11-27).
   const uplink = h('select', {}, ['mqtt', 'mesh'].map((v) => h('option', { value: v }, ctx.t(`nodes.uplink.${v}`))));
+  const submit = h('button', { type: 'submit', class: 'button' }, ctx.t('nodes.add'));
   const form = h('form', { class: 'stack' },
     field(ctx.t('nodes.key'), key, ctx.t('nodes.keyHint')),
     field(ctx.t('nodes.name'), name),
-    field(ctx.t('nodes.uplink'), uplink, ctx.t('nodes.uplinkHint')), h('div', { class: 'row' }, h('button', { type: 'submit', class: 'button' }, ctx.t('nodes.add'))), out);
+    field(ctx.t('nodes.uplink'), uplink, ctx.t('nodes.uplinkHint')),
+    h('p', { class: 'muted small' }, ctx.t('nodes.check.explain')),
+    h('div', { class: 'row' }, submit), out);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    let k;
     try {
-      const k = key.value.replace(/\s+/g, '').toUpperCase();
+      k = key.value.replace(/\s+/g, '').toUpperCase();
       if (!/^[0-9A-F]{64}$/.test(k)) throw new Error(ctx.t('nodes.wholeKey'));
       await svc.stores.devices.add({ node: k, key: k, region: '', name: name.value });
       await svc.stores.book.added(k);   // the owner's add: listed in the book again, even after a removal
       await svc.stores.devices.update(k.slice(0, 8), { meshOnly: uplink.value === 'mesh' });
-      out.textContent = ctx.t('nodes.added');
       form.reset();
       redraw();
       dataChanged('devices');
-    } catch (err) { out.textContent = err.message; }
+    } catch (err) { put(out, h('p', {}, err.message)); return; }
+    // W-75: look it up; one ver and one get sensors if its alive was seen (MQTT only).
+    const added = h('p', {}, ctx.t('nodes.added'), ' ', ctx.t('nodes.check.looking'));
+    put(out, added);
+    submit.disabled = true;
+    try {
+      const c = await svc.jobs.checkAdded({ node: k.slice(0, 8), signal: ctx.signal });
+      const d = await svc.stores.devices.get(k.slice(0, 8));
+      put(out, h('div', { class: 'checked-node' }, h('p', {}, h('a', { href: `#/node/${d.node}` }, nameOf(d)), ' ', h('code', { class: 'node-id' }, d.node)), checkedView(ctx, c)));
+      redraw();
+    } catch (err) {
+      if (!ctx.signal.aborted) put(out, h('p', {}, ctx.t('nodes.added'), ' ', err.code === 'locked' ? lockedNote(ctx) : err.code === 'demo' ? ctx.t('demo.sendOff') : ctx.t('nodes.check.failed', { detail: err.message })));
+    } finally { submit.disabled = false; }
   }, { signal: ctx.signal });
   return form;
 }

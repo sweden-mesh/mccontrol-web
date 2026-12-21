@@ -33,7 +33,7 @@
 // history store as it comes; reads are kept on the device; `ver` and `get name` update it.
 import { configFor, discover as realDiscover, send as realSend, DISCOVERY_COMMAND } from '../protocol/transport.js';
 import {
-  forwardMcc3 as realForwardMcc3, guestKeysWith, newer, openNodeWith, restartWaitSecs, runsBuild, scanAlive as realScanAlive,
+  forwardMcc3 as realForwardMcc3, guestKeysWith, newer, openNodeWith, restartWaitSecs, retainedAlive as realRetained, runsBuild, scanAlive as realScanAlive,
   sendMcc3 as realSendMcc3, sendRestartMcc3 as realSendRestart, updateTarget,
 } from '../protocol/plane.js';
 import { FLAG_ZERO_HOP, commandTopic as mcc3Topic, deriveKeys, openNodeEntry } from '../protocol/mcc3.js';
@@ -50,7 +50,7 @@ import {
   relayMisses, relayRefusal,
 } from './relay.js';
 import { MESH_ROADS, advice, refusedCount, step } from './silence.js';
-import { loadReadings } from './history.js';
+import { KEEP_SECS, loadReadings } from './history.js';
 
 export { JobError } from './checks.js';
 
@@ -114,7 +114,7 @@ export const valueOf = (reply) => String(reply || '').replace(/^>\s*/, '').trim(
 
 export function createJobs({
   ring, stores, rules, brokers, results, transport = { send: realSend, discover: realDiscover }, connect,
-  plane = { send: realSendMcc3, scan: realScanAlive, forward: realForwardMcc3, restart: realSendRestart }, random = Math.random, readingsLoader = loadReadings,
+  plane = { send: realSendMcc3, scan: realScanAlive, forward: realForwardMcc3, restart: realSendRestart, retained: realRetained }, random = Math.random, readingsLoader = loadReadings,
   waitSecs = null, sleep = sleepFor, configExtra = {}, configOf = (region) => configFor(brokers, region),
   companion = () => null, meshSend = realMeshSend, meshAfterMins = () => MESH_AFTER_MINS, mqttSeen = null,
   now = () => Date.now(), readOnly = false, hopHandle = null, observerName = null,
@@ -1003,5 +1003,69 @@ export function createJobs({
     });
   }
 
-  return Object.freeze({ send, runSet, discover, discoverAlive, adopt, refresh, update, checkMeshNode, checkNeighbours, readings, DISCOVERY_COMMAND });
+  // A node just added (W-75): its alive looked up on the command server, the retained one first,
+  // then the server's sealed history (readings): when it was last seen, or never. A node whose
+  // alive was seen gets one `ver`, sealed over MQTT, and on a good answer one `get sensors`; one try
+  // each, no loop. A node never seen, or seen only by its announce over the mesh, or one the owner
+  // said has radio only, gets no command at all: never one over the mesh or a relay from here.
+  // Resolves to { seen, lastSeen (ms | null), outcome, ver, sensors, sent }; seen: 'online' |
+  // 'offline' | 'notYours' | 'history' | 'heard' | 'never'; outcome: 'never' | 'heard' | 'silent' |
+  // 'refused' | 'answered'. Kept on the device as `checked`.
+  async function checkAdded({ node, signal } = {}) {
+    return withKey(async (handle) => {
+      let device = await stores.devices.get(node);
+      if (!device) throw new JobError('noNode', { node }, `no node ${node}`);
+      const key = wholeKey(device);
+      const secrets = await loadSecrets();
+      const before = Object.keys(secrets).length;
+      let got;
+      try {
+        got = await plane.retained({ config: config(''), handle, secrets, key, connect, signal });
+      } finally {
+        if (Object.keys(secrets).length !== before) await saveSecrets(secrets);
+      }
+      const [state, fields] = got || [null, null];
+      let aliveAt = null;
+      let heardAt = null;
+      if (state === 'ours') {
+        const clock = (fields.clock || 0) * 1000;
+        aliveAt = clock > 0 && clock <= now() && now() - clock < KEEP_SECS * 1000 ? clock : now();
+      } else if (state !== 'foreign') {
+        try {
+          await readings({ key, signal });
+          for (const p of await stores.readings.list(key, 0, 4294967295)) {
+            if (p.kind === 'A') aliveAt = Math.max(aliveAt ?? 0, p.arrival * 1000);
+            if (p.kind === 'M') heardAt = Math.max(heardAt ?? 0, p.arrival * 1000);
+          }
+        } catch (e) {
+          if (e.code === 'locked' || e.code === 'demo') throw e;
+          /* a command server without the history: the retained alive is all there is */
+        }
+      }
+      if (state) device = await stores.devices.update(device.node, { alive: aliveRecord(fields, ALIVE_STATES[state], now()) });
+      const seenAlive = state !== null || aliveAt !== null;
+      const out = {
+        seen: state === 'ours' ? 'online' : state === 'foreign' ? 'notYours' : state === 'empty' ? 'offline' : aliveAt !== null ? 'history' : 'never',
+        lastSeen: aliveAt, outcome: 'answered', ver: null, sensors: null, sent: [],
+      };
+      if (!seenAlive || device.meshOnly === true) {
+        Object.assign(out, heardAt !== null || device.meshOnly === true
+          ? { seen: 'heard', outcome: 'heard', lastSeen: heardAt ?? aliveAt }
+          : { seen: 'never', outcome: 'never' });
+      } else {
+        const batch = batchId();
+        for (const command of ['ver', 'get sensors']) {
+          out.sent.push(command);
+          begin(device);
+          const one = await sendSealed(handle, (await stores.devices.get(device.node)) || device, command, { batch, signal });
+          if (!one.result?.ok) { out.outcome = one.result ? 'refused' : 'silent'; break; }
+          out[command === 'ver' ? 'ver' : 'sensors'] = valueOf(one.result.reply);
+        }
+      }
+      await stores.devices.update(device.node, { checked: { at: new Date(now()).toISOString(), ...out } });
+      return out;
+    });
+  }
+
+  return Object.freeze({ send, runSet, discover, discoverAlive, adopt, refresh, update, checkMeshNode, checkNeighbours, readings, checkAdded, DISCOVERY_COMMAND });
 }

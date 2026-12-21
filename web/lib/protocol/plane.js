@@ -265,6 +265,28 @@ export function openAliveWith(handle, secrets, key, payload) {
   }
 }
 
+// One node's retained alive, on its exact `mcc/alive/<KEY>` (W-75): [state, fields] as
+// openAliveWith's, or null when the broker holds none. Reads only: nothing is published.
+export async function retainedAlive({
+  config, handle, secrets, key, connect, signal, waitMs = RETAINED_WAIT_MS,
+  clock = () => performance.now(), sleep = (ms) => new Promise((r) => { setTimeout(r, ms); }),
+}) {
+  const k = nodeKey(key || '');
+  if (!k) throw new Mcc3Error('mcc3 needs the node\'s whole public key (64 hex)');
+  const aliveTopic = `${TOPIC_ROOT}alive/${k}`;
+  let got = null;
+  const onMessage = (msgTopic, bytes) => { if (msgTopic === aliveTopic && got === null) got = bytes; };
+  const client = await connectPlane(config, { connect, onMessage });
+  try {
+    await client.subscribe([{ topic: aliveTopic, qos: 1 }]);
+    const start = clock();
+    while (got === null && clock() - start < waitMs && !signal?.aborted) await sleep(100);
+  } finally {
+    await client.close();
+  }
+  return got === null ? null : openAliveWith(handle, secrets, k, got);
+}
+
 // Does an alive with `fields` replace one with `than`? A higher (boot, sequence) wins; anything
 // lower is stale, a replay by the broker.
 export function newer(fields, than) {
