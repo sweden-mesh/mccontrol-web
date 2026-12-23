@@ -28,7 +28,7 @@ export function newState(world, n) {
       retx: 'dups 0, stretch 0.0, window 60 s, channel 41 per mille busy, 0 dropped',
       'retx.dups': '0', 'retx.stretch': '0', 'retx.window': '60',
     },
-    switches: { powersaving: 'off', gps: 'off' },
+    switches: { powersaving: 'off', gps: 'off', selfheal: 'off' },
     regions: { home: DEMO_REGION, default: 'se', list: ['*', DEMO_REGION, 'se'], clientDefault: '', beacon: 10 },
     stats: { rx: 18000 + n.i * 911, tx: 4200 + n.i * 173, floods: 2600 + n.i * 87, direct: 900 + n.i * 31 },
   };
@@ -59,6 +59,12 @@ const READS = {
   'region home': (s) => ` home is ${s.regions.home || '*'}`,
   'region default': (s) => ` default scope is ${s.regions.default || '<null>'}`,
   'region list allowed': (s) => s.regions.list.join(','),
+  // lou-23, in the firmware's words (CrashReport, MQTTBridge, UpkeepLogic.h, CommonCLI_Observer.cpp)
+  'get crash': () => '> none',
+  'clear crash': () => 'OK - crash dump cleared',
+  'get mqtt.stacks': () => '> stk b=3184 l=5232',
+  'get stack': () => '> loop: 5040 of 8192 B used at most, 3152 B never touched (61 %)',
+  'get mqtt.selfheal': (s) => `> ${s.switches.selfheal}, last: none`,
 };
 
 export const KNOWN = Object.freeze([...Object.keys(READS), 'get', 'set', 'set name', 'region put', 'region allowf', 'region denyf', 'region remove',
@@ -70,6 +76,11 @@ export function answer(state, command, ctx) {
   if (text in READS) return ok(READS[text](state, ctx));
   const [verb, name = '', ...rest] = text.split(' ');
   const value = rest.join(' ');
+  if (verb === 'set' && name === 'mqtt.selfheal') {
+    if (value !== 'on' && value !== 'off') return ok('Error: use on or off');
+    state.switches.selfheal = value;
+    return ok('OK');
+  }
   if (verb === 'get') return name in state.settings ? ok(state.settings[name]) : ok(UNKNOWN);
   if (verb === 'set' && name === 'name' && SET_VALUE.test(value)) { state.name = value.slice(0, 31); return ok('OK'); }
   if (verb === 'set' && name in state.settings && SET_VALUE.test(value)) { state.settings[name] = value; return ok('OK'); }

@@ -36,11 +36,51 @@ export function rulesFrom({ denylist, cautions, commands, firmware, facts }) {
     return v >= (m.clock_step_floor ?? 0) && v <= 0xffffffff;
   }
 
+  // -- `at`: a command held to run later (lou-23; denylist.at_form and at_refusal) -------------
+  const atRule = denylist.at;
+  const wordIs = (text, word) => text.toLowerCase().startsWith(word)
+    && (text.length === word.length || text[word.length] === ' ');
+
+  // ['list'], ['cancel', n], ['hold', epoch, held command], ['bad'], or null for no `at`.
+  function atForm(command) {
+    const text = squash(command);
+    if (!atRule || !wordIs(text, 'at')) return null;
+    if (text.length === 2) return ['list'];
+    let rest = text.slice(3);
+    const cancel = wordIs(rest, 'cancel');
+    if (cancel) rest = rest.slice(7);
+    const m = /^[0-9]+/.exec(rest);
+    if (!m || m[0].length > 11 || Number(m[0]) > 0xffffffff) return ['bad'];
+    const n = Number(m[0]);
+    const tail = rest.slice(m[0].length);
+    if (cancel) return tail === '' ? ['cancel', n] : ['bad'];
+    if (tail.length < 2 || tail[0] !== ' ') return ['bad'];
+    return ['hold', n, tail.slice(1)];
+  }
+
+  function atRefusal(form) {
+    if (form[0] === 'list' || form[0] === 'cancel') return null;
+    if (form[0] === 'bad') return atRule.messages.bad;
+    const inner = form[2];
+    for (const { word, why } of atRule.inner_refused) {
+      if (wordIs(inner, word)) return atRule.messages.held_word.replace('{word}', word).replace('{why}', why);
+    }
+    const why = refusal(inner);
+    return why === null ? null : atRule.messages.held.replace('{refusal}', why);
+  }
+
+  const atInner = (command) => {
+    const form = atForm(command);
+    return form && form[0] === 'hold' ? form[2] : null;
+  };
+
   function refusal(command) {
     const text = squash(command);
     if (!text) return msg.empty;
     if (text.includes('|')) return msg.separator;
     if (clockStep(text)) return null;
+    const held = atForm(text);
+    if (held) return atRefusal(held);
     const low = text.toLowerCase();
     for (const { prefix, why } of denylist.families) {
       if (boundary(text, prefix)) return msg.family.replace('{why}', why);
@@ -158,7 +198,7 @@ export function rulesFrom({ denylist, cautions, commands, firmware, facts }) {
   }
 
   const autoreplyCommand = (command) => {
-    const text = squash(command);
+    const text = atInner(command) ?? squash(command);   // lou-23: what an `at` holds, as itself
     return firmware.autoreply_families.some((f) => boundary(text, f));
   };
 
@@ -198,6 +238,8 @@ export function rulesFrom({ denylist, cautions, commands, firmware, facts }) {
 
   // Whole, any case; or a broker slot's setting: the prefix, a slot digit and a dot.
   const needsUplink = (command) => {
+    const held = atInner(command);   // lou-23: an `at` is judged by what it holds (operator 2026-12-15)
+    if (held != null) return needsUplink(held);
     const text = squash(command).toLowerCase();
     const p = mesh.needs_uplink_slot_prefix;
     return mesh.needs_uplink.includes(text) || (text.startsWith(p) && /^[0-9]\./.test(text.slice(p.length)));
