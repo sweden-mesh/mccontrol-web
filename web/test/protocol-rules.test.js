@@ -124,3 +124,13 @@ test("an Observer's alive names it in short, o-lou-..., and it still reads as an
   assert.equal(rules.meshOnly('lou-22-asarrc-'), true, 'a mesh-only alive stays mesh-only');
   assert.equal(rules.canRelay('lou-22-asarrc-'), false);
 });
+
+test('a gdpr image names -gdpr and no -observer, in ver and in its alive, and is an Observer build, not mesh only', () => {
+  // lou-24's gdpr images (F21 T-06): read as mesh only, a gdpr node with Wi-Fi was filed as mesh only.
+  for (const v of ['esp32s3-v1.19.0-lou-24-asarrc-gdpr-1a2b3c4', 'lou-24-asarrc-gdpr-1a2b3c4', 'lou-24rc6-asarrc-gdpr-1a2b3c4']) {
+    assert.equal(rules.revision(v), 24, v);
+    assert.equal(rules.meshOnly(v), false, v);
+    assert.equal(rules.canRelay(v), true, v);
+  }
+  assert.equal(rules.meshOnly('nrf52840-v1.19.0-lou-24-asarrc-1a2b3c4'), true);
+});

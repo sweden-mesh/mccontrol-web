@@ -275,7 +275,8 @@ export function rulesFrom({ denylist, cautions, commands, firmware, facts }) {
   // The plane without the Observer bridge: no Wi-Fi, no MQTT.
   function meshOnly(versionText) {
     const text = lower(versionText);
-    return text.includes('-lou-') && has(versionText, 'rc') && !text.includes('-observer');
+    // A lou-gdpr image (-gdpr in `ver` and in its alive, from lou-24) is an Observer build.
+    return text.includes('-lou-') && has(versionText, 'rc') && !text.includes('-observer') && !text.includes('-gdpr');
   }
 
   // A device's own meshOnly flag when set, else what its version says.
