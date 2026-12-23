@@ -1,6 +1,19 @@
 {
-  "_note": "Where the firmware releases are listed. The origin must be in the CSP's connect-src (index.html and _headers).",
-  "api": "https://api.github.com/repos/sweden-mesh/MeshCore-lou/releases?per_page=10",
-  "page": "https://github.com/sweden-mesh/MeshCore-lou/releases",
+  "_note": "Where the firmware releases are listed: one repository per lineage, plus the old MeshCore-lou, which holds core and Observer up to the move. The origin must be in the CSP's connect-src (index.html and _headers).",
+  "repos": [
+    { "repo": "sweden-mesh/MeshCore-lou-core", "lineages": ["core"],
+      "api": "https://api.github.com/repos/sweden-mesh/MeshCore-lou-core/releases?per_page=10",
+      "page": "https://github.com/sweden-mesh/MeshCore-lou-core/releases" },
+    { "repo": "sweden-mesh/MeshCore-lou-observer", "lineages": ["observer"],
+      "api": "https://api.github.com/repos/sweden-mesh/MeshCore-lou-observer/releases?per_page=10",
+      "page": "https://github.com/sweden-mesh/MeshCore-lou-observer/releases" },
+    { "repo": "sweden-mesh/MeshCore-lou-gdpr", "lineages": ["gdpr"],
+      "api": "https://api.github.com/repos/sweden-mesh/MeshCore-lou-gdpr/releases?per_page=10",
+      "page": "https://github.com/sweden-mesh/MeshCore-lou-gdpr/releases" },
+    { "repo": "sweden-mesh/MeshCore-lou", "lineages": ["core", "observer"],
+      "api": "https://api.github.com/repos/sweden-mesh/MeshCore-lou/releases?per_page=10",
+      "page": "https://github.com/sweden-mesh/MeshCore-lou/releases" }
+  ],
+  "page": "https://github.com/sweden-mesh/MeshCore-lou-observer/releases",
   "cache_secs": 3600
 }

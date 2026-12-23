@@ -64,7 +64,7 @@ test('the page\'s fetch: own files and the basemap pass, Beacon and GitHub are a
   assert.equal(await (await fetchDemo(`${ORIGIN}/lib/data/commands.json`)).text(), `real:${ORIGIN}/lib/data/commands.json`);
   assert.equal(await (await fetchDemo('i18n/sv.json')).text(), 'real:i18n/sv.json');
   assert.match(await (await fetchDemo('https://tiles.openfreemap.org/styles/x')).text(), /^real:/);
-  assert.equal((await (await fetchDemo('https://api.github.com/repos/sweden-mesh/MeshCore-lou/releases')).json())[0].tag_name, 'v1.18.0-lou-20');
+  assert.equal((await (await fetchDemo('https://api.github.com/repos/sweden-mesh/MeshCore-lou-observer/releases')).json())[0].tag_name, 'v1.18.0-lou-20');
   assert.equal((await fetchDemo(`${BEACON}/no/such`)).status, 404);
   assert.ok(Array.isArray((await (await fetchDemo('https://beacon.meshcore-jkp.se/api/v1/nodes?iatas=JKG')).json()).items));
   await assert.rejects(fetchDemo('https://example.org/x'), /no other host/);

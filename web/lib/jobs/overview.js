@@ -2,7 +2,7 @@
 // (plan §12.5): what needs attention, what came back since the last visit, and the fleet's
 // counts. No I/O; the dashboard passes what it read.
 import { resultKind } from '../store/index.js';
-import { updateAvailable } from './releases.js';
+import { releaseFor, updateAvailable } from './releases.js';
 
 const HOUR = 3600000;
 
@@ -94,7 +94,7 @@ export function needsAttention(devices, { now, hours, thresholdMv, release = nul
   }
   for (const d of devices) {
     if (updateAvailable(rules, d.ver, release)) {
-      out.push({ node: d.node, name: name(d), kind: 'outdated', vars: { version: shortVersion(rules, d.ver), latest: release.tag }, at: null });
+      out.push({ node: d.node, name: name(d), kind: 'outdated', vars: { version: shortVersion(rules, d.ver), latest: releaseFor(rules, d.ver, release).tag }, at: null });
     }
   }
   return out;

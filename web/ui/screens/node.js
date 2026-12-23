@@ -8,7 +8,7 @@ import { h } from '../dom.js';
 import { dataChanged } from '../tiles/sources.js';   // the page's lists follow a node added, renamed or forgotten here
 import { deriveFacts } from '../../lib/store/index.js';
 import { lastHeard, shortVersion } from '../../lib/jobs/overview.js';
-import { updateAvailable } from '../../lib/jobs/releases.js';
+import { releaseFor, updateAvailable } from '../../lib/jobs/releases.js';
 import { blocker } from '../../lib/jobs/checks.js';
 import { scheme } from '../../lib/jobs/scheme.js';
 import { relaying } from '../../lib/jobs/relay.js';
@@ -51,7 +51,8 @@ export function canUpdate(svc, device, release) {
 // The update, as the owner runs it: a dialog that says what it costs, `ota check`, then
 // `ota update` when the node says an update fits, then `ver` until it reports the new version.
 // `out` shows the stages; `control` is disabled meanwhile.
-export async function runUpdate(ctx, svc, device, release, { out, control = null, redraw = () => {} }) {
+export async function runUpdate(ctx, svc, device, latest, { out, control = null, redraw = () => {} }) {
+  const release = releaseFor(svc.rules, device.ver, latest);
   const ok = await confirm(ctx, {
     title: ctx.t('update.confirmTitle', { name: nameOf(device) }),
     lines: [ctx.t('update.confirmBody', { from: shortVersion(svc.rules, device.ver), to: release.tag })],
@@ -87,19 +88,21 @@ export function firmwareBlock(ctx, svc, device, release, page, redraw) {
     return wrap;
   }
   const up = updateAvailable(svc.rules, device.ver, release);
+  const mine = releaseFor(svc.rules, device.ver, release);
   wrap.append(h('p', {}, h('code', {}, device.ver), ' ',
     up ? h('span', { class: 'tag tag-update' }, ctx.t('update.available')) : null,
     up === false ? h('span', { class: 'muted' }, ctx.t('update.current')) : null));
   if (!up) return wrap;
   const block = blocker(svc.rules, { command: 'ota update', device });
   const admitted = !block && svc.rules.admits(device.ver, 'ota update');
-  const pageLink = page ? h('a', { href: page, rel: 'noopener noreferrer', target: '_blank' }, ctx.t('update.page')) : null;
+  const href = mine?.page || page;
+  const pageLink = href ? h('a', { href, rel: 'noopener noreferrer', target: '_blank' }, ctx.t('update.page')) : null;
   if (!admitted) {
-    wrap.append(h('p', {}, ctx.t('update.byHand', { latest: release.tag }), ' ', pageLink),
+    wrap.append(h('p', {}, ctx.t('update.byHand', { latest: mine.tag }), ' ', pageLink),
       h('p', { class: 'muted small' }, ctx.t('update.whyNot', { detail: block?.vars?.detail || device.ver })));
     return wrap;
   }
-  const button = h('button', { type: 'button', class: 'button' }, ctx.t('update.button', { latest: release.tag }));
+  const button = h('button', { type: 'button', class: 'button' }, ctx.t('update.button', { latest: mine.tag }));
   const out = h('div', { 'aria-live': 'polite' });
   button.addEventListener('click', () => runUpdate(ctx, svc, device, release, { out, control: button, redraw }), { signal: ctx.signal });
   wrap.append(h('div', { class: 'row' }, button), out);

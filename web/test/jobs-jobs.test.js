@@ -8,7 +8,7 @@ import { openStores } from '../lib/store/index.js';
 import { rulesFrom } from '../lib/protocol/rules.js';
 import { createJobs, JobError } from '../lib/jobs/jobs.js';
 import { blocker, fillSteps, preflight } from '../lib/jobs/checks.js';
-import { latestRelease, newestRelease, updateAvailable } from '../lib/jobs/releases.js';
+import { latestRelease, lineageOf, newestRelease, releaseFor, updateAvailable } from '../lib/jobs/releases.js';
 import { refreshFleet } from '../lib/jobs/fleet.js';
 import { beaconClient } from '../lib/stats/beacon-client.js';
 
@@ -282,6 +282,57 @@ test('releases: the newest real release, cached for an hour; the mark compares r
   assert.equal(updateAvailable(rules, AR10, rel), true);
   assert.equal(updateAvailable(rules, LOU18, rel), false);
   assert.equal(updateAvailable(rules, null, rel), null);
+});
+
+test('releases over the lineage repositories: a node on lou-22 from the old repository is behind lou-24 of lou-observer', async () => {
+  const conf = JSON.parse(await (await import('node:fs/promises')).readFile(new URL('../lib/jobs/releases.json', import.meta.url)));
+  assert.deepEqual(conf.repos.map((r) => r.repo), ['sweden-mesh/MeshCore-lou-core', 'sweden-mesh/MeshCore-lou-observer',
+    'sweden-mesh/MeshCore-lou-gdpr', 'sweden-mesh/MeshCore-lou']);
+  const bin = [{ name: 'Heltec_v3_repeater_observer_mqtt-arrc.bin' }, { name: 'firmware-index.json' }];
+  const lists = {
+    core: [],                                                                     // a repository with no releases yet
+    observer: [{ tag_name: 'v1.19.0-lou-25rc1', prerelease: true, assets: bin },
+      { tag_name: 'v1.19.0-lou-24', html_url: 'obs24', assets: bin }],
+    gdpr: null,                                                                   // fails (404, offline)
+    old: [{ tag_name: 'v1.19.0-lou-24', html_url: 'ptr', assets: [{ name: 'Heltec_v3_repeater_observer_mqtt-arrc.json' }] },
+      { tag_name: 'v1.18.0-lou-22', html_url: 'old22', assets: bin }],
+  };
+  const repos = [['core', ['core']], ['observer', ['observer']], ['gdpr', ['gdpr']], ['old', ['core', 'observer']]]
+    .map(([k, l]) => ({ repo: k, lineages: l, api: k, page: `page-${k}` }));
+  const read = async (api) => { if (!lists[api]) throw new Error('HTTP 404'); return lists[api]; };
+  const rel = await latestRelease({ read, source: { repos, cache_secs: 3600 } });
+  assert.deepEqual(rel.sources.map((s) => [s.repo, s.tag]), [['observer', 'v1.19.0-lou-24'], ['old', 'v1.18.0-lou-22']]);  // the pointer is skipped
+  assert.equal(rel.tag, 'v1.19.0-lou-24');
+  const OBS22 = 'esp32s3-v1.18.0-lou-22-asarrc-observer-1a2b3c4d';
+  assert.equal(updateAvailable(rules, OBS22, rel), true);                         // behind
+  assert.equal(releaseFor(rules, OBS22, rel).page, 'page-observer');
+  assert.equal(updateAvailable(rules, 'o-lou-24-asarrc-24b0b17', rel), false);   // an Observer's alive
+  const CORE22 = 'esp32s3-v1.18.0-lou-22-asrc-1a2b3c4d';
+  assert.equal(releaseFor(rules, CORE22, rel).repo, 'old');                      // core: only the old repository has one
+  assert.equal(updateAvailable(rules, CORE22, rel), false);
+  assert.equal(updateAvailable(rules, 'esp32s3-v1.19.0-lou-23-asarrc-gdpr-1a2b3c4d', rel), null);  // no gdpr release yet
+  assert.equal(updateAvailable(rules, 'esp32s3-v1.19.0-lou-23-asarrc-observer-1a2b3c4d', rel), true);  // today's gdpr form reads as Observer
+  // every repository empty or failing: no answer, never a wrong one
+  assert.equal(await latestRelease({ read: async () => [], source: { repos, cache_secs: 1 } }), null);
+  assert.equal(await latestRelease({ read: async () => { throw new Error('x'); }, source: { repos, cache_secs: 1 } }), null);
+  // the same revision in the lineage's own repository and the old one: the own one is offered
+  const both = { sources: [{ tag: 'v1.19.0-lou-24', page: 'own', lineages: ['observer'] },
+    { tag: 'v1.19.0-lou-24', page: 'old', lineages: ['core', 'observer'] }] };
+  assert.equal(releaseFor(rules, OBS22, both).page, 'own');
+  // an answer cached before the move (no sources) is still read
+  assert.equal(updateAvailable(rules, OBS22, { tag: 'v1.18.0-lou-23' }), true);
+});
+
+test('lineageOf: core, Observer and gdpr version strings', () => {
+  assert.equal(lineageOf('esp32s3-v1.19.0-lou-24-asrc-1a2b3c4d'), 'core');
+  assert.equal(lineageOf('lou-24rc2-asrc-1a2b3c4d'), 'core');
+  assert.equal(lineageOf('esp32s3-v1.19.0-lou-24rc5-asarrc-observer-1a2b3c4d'), 'observer');  // also a gdpr image of today (L24-69)
+  assert.equal(lineageOf('o-lou-24-asarrc-24b0b17'), 'observer');
+  assert.equal(lineageOf('esp32s3-v1.19.0-lou-24-asarrc-gdpr-1a2b3c4d'), 'gdpr');
+  assert.equal(lineageOf('v1.17.1-ar-10-observer-42f48ce9'), 'observer');
+  assert.equal(lineageOf('v1.15.0'), null);
+  assert.equal(rules.revision('esp32s3-v1.19.0-lou-24-asarrc-gdpr-1a2b3c4d'), 24);
+  assert.equal(rules.revision('esp32s3-v1.19.0-lou-24-asrc-1a2b3c4d'), 24);
 });
 
 test('fleet: battery and last status from Beacon; a node Beacon does not know keeps nothing stale', async () => {

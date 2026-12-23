@@ -221,7 +221,7 @@ from any static host over HTTPS.
   byte-identical envelopes, results and checks to the CLI.
 - [mccontrol](https://github.com/sweden-mesh/mccontrol): a landing page pointing at the three.
 
-The firmware it talks to is [MeshCore-lou](https://github.com/sweden-mesh/MeshCore-lou).
+The firmware it talks to is lou: [MeshCore-lou-observer](https://github.com/sweden-mesh/MeshCore-lou-observer), [MeshCore-lou-core](https://github.com/sweden-mesh/MeshCore-lou-core) (no Wi-Fi) and [MeshCore-lou-gdpr](https://github.com/sweden-mesh/MeshCore-lou-gdpr), with the shared code and its docs in [lou-lib](https://github.com/sweden-mesh/lou-lib/tree/main/docs). Releases up to the move are in [MeshCore-lou](https://github.com/sweden-mesh/MeshCore-lou/releases).
 
 ## Run, test, deploy
 
