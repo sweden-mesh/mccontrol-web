@@ -156,8 +156,9 @@ export function drawStandard(main, base) {
       if (focus) queueMicrotask(() => view.querySelector?.('.std-tab[aria-selected="true"]')?.focus());
     };
     function pick(picked) {
-      // A click on the selected node clears the selection: back to the overview of all nodes.
-      const id = picked && picked === shown ? null : picked;
+      // A click on the selected node clears the selection: back to the overview of all nodes. Not on a
+      // phone: there the list hides the detail, so a tap on the node last open must open it again (W-81).
+      const id = picked && picked === shown && !matchMedia(NARROW).matches ? null : picked;
       if (id !== shown) tab = 'overview';
       shown = id;
       setSelected(id);

@@ -143,6 +143,12 @@ const rowOverlaps = () => {
 
 const wait = (ms = 300) => new Promise((ok) => setTimeout(ok, ms));
 
+// The standard layout's first node, open. The browser remembers the node chosen before: on a phone a
+// tap opens it all the same (W-81), on a wide screen it is open already and a click would close it.
+const openFirst = async (page, w) => {
+  if (w < 720 || !(await page.$('.std-row[aria-current="true"]'))) await page.click('.std-row');
+};
+
 // The board as a person uses it, with the fake data: what each step must show.
 async function interact(page, go, sample) {
   const problems = [];
@@ -195,7 +201,11 @@ async function interact(page, go, sample) {
     const s = await state();
     if (s.modal !== 'node' || !/^#node\/[0-9A-F]{8}$/.test(s.hash)) return `modal ${s.modal}, hash ${s.hash}`;
     await page.goBack(); await wait(500);
-    return (await state()).modal ? 'Back did not close it' : null;
+    if ((await state()).modal) return 'Back did not close it';
+    await page.click('.node-row'); await wait(500);          // the same node again, at the first tap (W-81)
+    if ((await state()).modal !== 'node') return 'after Back a tap on the same node did not open it';
+    await page.goBack(); await wait(500);
+    return null;
   });
   await step('Mark all seen empties the new results', async () => {
     // Scrolled clear of the fixed key bar first, as a person would: Puppeteer's own scroll stops
@@ -277,7 +287,8 @@ async function main() {
           const rows = await page.evaluate(() => document.querySelectorAll('.std-row').length);
           if (rows !== 8) seen.push(`${rows} rows in the list`);
           await shot(page, `${look}-${w}x${hh}-list`, w < 720);
-          await page.click('.std-row'); await wait(1200);
+          await openFirst(page, w);
+          await wait(1200);
           seen.push(...(await page.evaluate(inspect)).map((p) => `node: ${p}`));
           const panels = await page.evaluate(() => [...document.querySelectorAll('.std-panel')].filter((e) => e.checkVisibility()).length);
           if (panels !== 4) seen.push(`${panels} overview panels`);
@@ -343,7 +354,7 @@ async function main() {
         } catch (err) { seen.push(err.message); }
         // The suggestions (W-33c): an own listbox, the arrows mark one, Enter takes it, Esc closes.
         try {
-          await page.click('.std-row'); await wait(1000);
+          await openFirst(page, 1280); await wait(1000);
           await page.focus('.std-p-send .cmd');
           await page.keyboard.type('get r'); await page.keyboard.press('ArrowDown'); await wait();
           const c = await page.evaluate(() => { const i = document.activeElement; return { exp: i.getAttribute('aria-expanded'), act: i.getAttribute('aria-activedescendant'), n: document.querySelectorAll('.combo-list:popover-open [role="option"]').length }; });

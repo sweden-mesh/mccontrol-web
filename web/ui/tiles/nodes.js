@@ -88,7 +88,8 @@ function fill(ctx, svc, body) {
     // version, with "-observer", is the cell's tooltip and the NODE tile's first line.
     h('span', { class: 'node-ver', title: d.ver ? shortVersion(svc.rules, d.ver) : null }, d.ver ? shortVersion(svc.rules, d.ver).replace(/-observer$/, '') : '–'),
     h('span', { class: 'node-heard' }, heard ? age(ctx, heard, now) : '–'));
-    button.addEventListener('click', () => { focusId = d.node; ctx.board.select(ctx.board.selected() === d.node ? null : d.node); });
+    // A second click clears the choice, but not on a phone: a tap there opens the node full screen (W-81).
+    button.addEventListener('click', () => { focusId = d.node; ctx.board.select(ctx.board.selected() === d.node && !ctx.narrow() ? null : d.node); });
     return h('li', { class: `node-item${tagged ? ' is-tagged' : ''}`, 'data-state': status.state },
       h('label', { class: 'tag-hit' }, box),
       button, statusHint(ctx, button, status));
