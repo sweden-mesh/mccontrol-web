@@ -342,8 +342,7 @@ export function rekeyBlock(ctx, { onRound = () => {} } = {}) {
       });
       if (!ok) return;
       try {
-        const latest = await loadRound();
-        await ring.rekeyAbort({ keep: Object.keys(latest?.nodes || {}).length > 0 });
+        await ring.rekeyAbort();
         await saveRound(null);
         said.clear();
         ctx.notify(t('rekey.aborted'));

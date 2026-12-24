@@ -1311,7 +1311,7 @@
   "rekey.finished": "Den nya nyckeln är nu din nyckel. Den ersatta nyckeln finns kvar på nyckelfliken.",
   "rekey.abort": "Avbryt bytet",
   "rekey.abortTitle": "Avbryta bytet?",
-  "rekey.abortBody": "Nyckeln du använder förblir din nyckel. Inget ändras på en nod som inte har tagit den nya nyckeln. Har den nya nyckeln skickats till någon nod ligger den kvar på nyckelfliken.",
+  "rekey.abortBody": "Nyckeln du använder förblir din nyckel. Inget ändras på en nod som inte har tagit den nya nyckeln. Har du sparat den nya nyckeln ligger den kvar på nyckelfliken, eftersom en nod kan ha den.",
   "rekey.abortTaken": "{names} har redan tagit den nya nyckeln. Avsluta bytet. Att avbryta nu skulle lämna dem med en nyckel som du inte använder.",
   "rekey.aborted": "Bytet är avbrutet. Nyckeln du använder är fortfarande din nyckel.",
   "rekey.replacedTitle": "Ersatta nycklar",

@@ -1311,7 +1311,7 @@
   "rekey.finished": "The new key is now your key. The replaced key is kept on the key tab.",
   "rekey.abort": "Abort the replacement",
   "rekey.abortTitle": "Abort the replacement?",
-  "rekey.abortBody": "The key in use stays your key. Nothing changes on a node that has not taken the new key. If the new key was sent to any node, it is kept on the key tab.",
+  "rekey.abortBody": "The key in use stays your key. Nothing changes on a node that has not taken the new key. If you have saved the new key, it stays on the key tab, since a node may have it.",
   "rekey.abortTaken": "{names} already took the new key. Finish the replacement. Aborting now would leave them on a key you do not use.",
   "rekey.aborted": "The replacement is aborted. The key in use is still your key.",
   "rekey.replacedTitle": "Replaced keys",

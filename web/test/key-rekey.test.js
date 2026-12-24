@@ -96,15 +96,16 @@ test('abort forgets the next key and nothing else', async () => {
   assert.equal(ring.rekeyHandle(), null);
   assert.throws(() => next.sign(utf8('x')), /locked/);
   assert.equal((await record(storage)).next, undefined);
+  assert.deepEqual((await ring.status()).replaced, [], 'never saved, so never sent: nothing to keep');
   assert.equal(ring.handle().publicKeyHex, inUse);
   await assert.rejects(ring.rekeyAbort(), /No key replacement/);
   await assert.rejects(ring.rekeyFinish(), /No key replacement/);
 });
 
-test('abort with keep: a next key a node may have taken stays among the replaced ones and can be saved', async () => {
+test('abort once the backup is saved: a next key a node may have taken stays among the replaced ones and can be saved', async () => {
   const { ring, inUse } = await ringWithKey();
   const next = await ring.rekeyStart(PASS);
-  await ring.rekeyAbort({ keep: true });
+  await ring.rekeyBackup(PASS); await ring.rekeyAbort();
   assert.equal(ring.handle().publicKeyHex, inUse);
   assert.deepEqual((await ring.status()).replaced.map((r) => r.publicKeyHex), [next]);
   assert.match((await ring.replacedBackup(next, PASS)).filename, /^mccontrol-key-/);
@@ -113,7 +114,7 @@ test('abort with keep: a next key a node may have taken stays among the replaced
 test('importing a kept key keeps the others and the one it takes the place of, each under its own passphrase', async () => {
   const { ring, inUse } = await ringWithKey();
   const kept = [];
-  for (let i = 0; i < 2; i += 1) { kept.push(await ring.rekeyStart(PASS)); await ring.rekeyAbort({ keep: true }); }
+  for (let i = 0; i < 2; i += 1) { kept.push(await ring.rekeyStart(PASS)); await ring.rekeyBackup(PASS); await ring.rekeyAbort(); }
   const file = await ring.replacedBackup(kept[0], PASS);
   assert.equal((await ring.importKey(file.text, PASS, { replace: true })).publicKeyHex, kept[0]);
   const ids = async () => (await ring.status()).replaced.map((r) => r.publicKeyHex);
@@ -128,12 +129,12 @@ test('importing a kept key keeps the others and the one it takes the place of, e
 test('a passphrase change does not write over a key another tab kept meanwhile, nor bring back a forgotten one', async () => {
   const { storage, ring } = await ringWithKey();
   const gone = await ring.rekeyStart(PASS);
-  await ring.rekeyAbort({ keep: true });
+  await ring.rekeyBackup(PASS); await ring.rekeyAbort();
   const next = await ring.rekeyStart(PASS);
   const tab = createKeyring({ storage, ...fast });
   const change = ring.changePassphrase(PASS, 'a third passphrase');
   await tab.forgetReplaced(gone);
-  await tab.rekeyAbort({ keep: true });
+  await tab.rekeyBackup(PASS); await tab.rekeyAbort();
   await change;
   assert.deepEqual((await ring.status()).replaced.map((r) => r.publicKeyHex), [next]);
   assert.ok((await ring.replacedBackup(next, 'a third passphrase')).text);
