@@ -116,7 +116,7 @@ export const valueOf = (reply) => String(reply || '').replace(/^>\s*/, '').trim(
 export function createJobs({
   ring, stores, rules, brokers, results, transport = { send: realSend, discover: realDiscover }, connect,
   plane = { send: realSendMcc3, scan: realScanAlive, forward: realForwardMcc3, restart: realSendRestart, retained: realRetained }, random = Math.random, readingsLoader = loadReadings,
-  waitSecs = null, sleep = sleepFor, configExtra = {}, configOf = (region) => configFor(brokers, region),
+  waitSecs = null, restartSecs = null, sleep = sleepFor, configExtra = {}, configOf = (region) => configFor(brokers, region),
   companion = () => null, meshSend = realMeshSend, meshAfterMins = () => MESH_AFTER_MINS, mqttSeen = null,
   now = () => Date.now(), readOnly = false, hopHandle = null, observerName = null,
 }) {
@@ -290,7 +290,7 @@ export function createJobs({
     const before = Object.keys(secrets).length;
     const { topic, result, watch } = await plane.restart({
       config: config(''), handle, keys, secrets, nodeKeyHex: key, command, counter, before: device.alive || null,
-      waitSecs: restartWaitSecs(command), progress, signal, connect,
+      waitSecs: restartSecs ?? restartWaitSecs(command), progress, signal, connect,
     });
     if (Object.keys(secrets).length !== before) await saveSecrets(secrets);
     const restart = { state: watch.state, afterSecs: watch.afterSecs, waitedSecs: watch.waitedSecs, gone: watch.gone };

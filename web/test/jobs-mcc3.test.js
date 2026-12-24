@@ -54,7 +54,7 @@ async function setup({ nodes = [{ handle: node, commandKey: owner.publicKeyHex }
   const r = ring();
   const radio = companion ? await openCompanion(companion.link) : null;
   const jobs = createJobs({
-    ring: r, stores, rules, brokers: all.brokers, results: all.results, transport, connect: connectVia(broker), waitSecs: 1,
+    ring: r, stores, rules, brokers: all.brokers, results: all.results, transport, connect: connectVia(broker), waitSecs: 1, restartSecs: 1,
     sleep: async (ms) => { sleeps.push(ms); }, random, companion: () => radio,
   });
   return { stores, jobs, broker, transport, ring: r };
