@@ -204,10 +204,32 @@ export async function openBook(handle, idHex, payload, { lastCounter = null } = 
     throw new Refused('bad-body');
   }
   if (!isObj(doc) || !isObj(doc.nodes)) throw new Refused('bad-body');
-  return { counter, doc };
+  return { counter, doc: clean(doc) };
 }
 
 // -- merging ---------------------------------------------------------------------------------
+
+// The book without what no program writes: an entry that is no object or has something else than a
+// number (or null: never) for `added` or `removed`, and a field without a time of its own. One such entry must not stop
+// the rest of the list; what this program knows of the node stays.
+export function clean(doc) {
+  const only = (o, keep) => Object.fromEntries(Object.entries(o).filter(([k, v]) => keep(k, v)));
+  const timed = (item) => stamped(item) && Number.isFinite(item[1]);
+  const field = (name, item) => {
+    if (PLAIN_FIELDS.includes(name)) return timed(item) ? item : null;
+    if (RELAY_FIELDS.includes(name)) return isObj(item) ? only(item, (_k, v) => timed(v)) : null;
+    return item; // a newer program's own: left alone
+  };
+  const nodes = {};
+  for (const [key, entry] of Object.entries(doc.nodes)) {
+    if (!isObj(entry) || !['added', 'removed'].every((k) => entry[k] == null || Number.isFinite(entry[k]))) continue;
+    const { f, ...rest } = entry;
+    nodes[key] = isObj(f)
+      ? { ...rest, f: only(Object.fromEntries(Object.entries(f).map(([n, v]) => [n, field(n, v)])), (_n, v) => v !== null) }
+      : rest;
+  }
+  return { ...only(doc, (k, v) => k !== 'at' || Number.isFinite(v)), nodes };
+}
 
 export const stamped = (item) => Array.isArray(item) && item.length === 2 && typeof item[1] === 'number';
 

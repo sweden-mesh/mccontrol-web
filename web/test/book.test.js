@@ -216,3 +216,28 @@ test('prune: the fields of removed nodes go first, then the oldest removals, the
   for (let i = 0; i < 60; i++) big.nodes[hex(i)] = { added: 1, removed: null, f: { name: [noise(i), 1], ver: [noise(i + 500), 1] } };
   await assert.rejects(B.prune(big), B.TooBig);
 });
+
+// What no program writes, signed by the right key all the same (an older or a broken program): the entries
+// A, B, C, E and F are skipped, G and H lose only the fields that cannot be used, an unknown field stays,
+// and null for `removed` (D) is the ordinary way to say never.
+const ODD =
+  '{"v":1,"at":"now","by":"web","x":[1],"nodes":{"A":null,"B":[1],"C":{"added":"5","f":{}},"D":{"added"' +
+  ':5,"removed":null},"E":{"added":true},"F":{"added":1e400},"G":{"added":5,"removed":0,"y":"z","f":{"n' +
+  'ame":["Hill",5],"ver":["1","now"],"meshOnly":true,"relayChoice":["own",1e400],"relayHears":{"R":[1,5' +
+  '],"S":["x","5"],"T":null,"U":[1,1e400]},"relayPaths":[1],"later":"kept"}},"H":{"added":7,"f":"text"}' +
+  ',"I":{}}}';
+
+test('an entry that cannot be used is skipped, and the rest of the list is read', async () => {
+  const { doc } = await B.openBook(owner, ID, sealPlain(plainOf(await B.deflate(utf8(ODD)))));
+  assert.deepEqual(doc, { v: 1, by: 'web', x: [1], nodes: {
+    G: { added: 5, removed: 0, y: 'z', f: { name: ['Hill', 5], relayHears: { R: [1, 5] }, later: 'kept' } },
+    D: { added: 5, removed: null }, H: { added: 7 }, I: {} } });
+  const nodes = Object.fromEntries([...'ACG'].map((k) => [k, { added: 3, f: { name: ['Mine', 3] } }]));
+  const merged = B.merge({ v: 1, at: 9, by: 'web', nodes }, doc);
+  assert.deepEqual(merged.nodes.A, nodes.A);
+  assert.deepEqual(merged.nodes.C, nodes.C);
+  assert.deepEqual(merged.nodes.G.f.name, ['Hill', 5]);
+  assert.equal(merged.at, 9);
+  assert.deepEqual(await B.prune(merged), merged);
+  assert.deepEqual(B.clean(merged), merged);
+});
