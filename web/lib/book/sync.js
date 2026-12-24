@@ -196,7 +196,7 @@ export function createBookSync({
     try {
       return await withBook({ config: config(), handle, connect, waitSecs }, async (b) => {
         const state = await stores.book.state();
-        const got = await b.read({ lastCounter: state.lastCounter || null });
+        const got = await b.read();
         const remote = got ? got.doc : null;
         const local = await bookLocal(stores);
         const merged = remote ? merge(local, remote) : local;
@@ -208,7 +208,8 @@ export function createBookSync({
         const need = (remote ? !same(merged, remote) : Object.keys(merged.nodes).length > 0)
           || (remote !== null && now - (Number(remote.at) || 0) > REWRITE_AFTER_DAYS * 86400);
         let result = 'unchanged';
-        if (need && now - (next.lastWrite || 0) < MIN_WRITE_GAP_SECS) {
+        const since = now - (next.lastWrite || 0);          // below 0: the clock was ahead at the last write
+        if (need && since >= 0 && since < MIN_WRITE_GAP_SECS) {
           result = 'waiting';
           next.dirty = true;
         } else if (need) {

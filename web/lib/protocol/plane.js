@@ -392,9 +392,11 @@ export class BookRefused extends Error {
 // One connection to the owner's book on the exact `mcc/book/<ID>`, never `mcc/book/+`: the ID is
 // the book's secret, since the broker cannot refuse an overwrite or an empty publish from any login.
 // `work({ read, write, topic })`:
-//   read({ lastCounter })  the retained book, waited for at most `waitSecs`: { counter, doc }, or
+//   read()                 the retained book, waited for at most `waitSecs`: { counter, doc }, or
 //                          null when there is none, it is empty, or it does not open (a reader
-//                          refuses silently and changes nothing)
+//                          refuses silently and changes nothing). A counter lower than one seen
+//                          before is no reason: another writer's clock may be behind, and merging
+//                          loses nothing
 //   write(payload)         publish it retained (QoS 1); '' clears the server's copy
 // The ID and K_book come from `handle.bookKeys()`; the seed stays in the handle.
 export async function withBook({ config, handle, connect, waitSecs = WAIT_RETAINED_SECS, signal }, work) {
@@ -404,7 +406,7 @@ export async function withBook({ config, handle, connect, waitSecs = WAIT_RETAIN
   const onMessage = (msgTopic, bytes) => { if (msgTopic === topic && got === null) got = bytes || new Uint8Array(0); };
   const client = await connectPlane(config, { connect, onMessage });
   try {
-    const read = async ({ lastCounter = null } = {}) => {
+    const read = async () => {
       if (!subscribed) {
         const granted = await client.subscribe([{ topic, qos: 1 }]);
         if (granted?.[0] === SUBACK_FAILURE) throw new BookRefused(`${config.broker} keeps no book`);
@@ -412,7 +414,7 @@ export async function withBook({ config, handle, connect, waitSecs = WAIT_RETAIN
         await waitFor(waitSecs, () => got !== null, () => [], null, { signal });
       }
       if (!got || !got.length) return null;
-      try { return await openBook(handle, handle.bookKeys().idHex, got, { lastCounter }); } catch (e) {
+      try { return await openBook(handle, handle.bookKeys().idHex, got); } catch (e) {
         if (e instanceof Refused) return null;
         throw e;
       }
@@ -424,7 +426,7 @@ export async function withBook({ config, handle, connect, waitSecs = WAIT_RETAIN
   }
 }
 
-export const readBook = ({ lastCounter = null, ...opts }) => withBook(opts, (b) => b.read({ lastCounter }));
+export const readBook = (opts) => withBook(opts, (b) => b.read());
 
 export const writeBook = ({ payload, ...opts }) => withBook(opts, (b) => b.write(payload));
 

@@ -211,10 +211,20 @@ test('a book another key wrote, an altered one or an older one is ignored and ch
   await one.stores.devices.add({ node: A, key: A, region: '', name: 'Meadow' });
   await one.sync.run();
   const counter = (await one.stores.book.state()).lastCounter;
-  // an older book under our ID, validly sealed: refused by its counter, so it is overwritten unread
+  // a book of ours with a lower counter, from a writer whose clock is behind: merged, not overwritten
   const old = B.empty('cli', 1);
-  old.nodes[R] = { added: 5, removed: null, f: { name: ['Intruder', 5] } };
-  broker.retain(TOPIC, await B.sealBook(owner, old, counter - 10));
+  old.nodes[R] = { added: 5, removed: null, f: { name: ['Hill', 5] } };
+  broker.retain(TOPIC, await B.sealBook(owner, old, counter - 18000));
+  one.clock.advance(100);
+  assert.equal((await one.sync.run()).state, 'written');
+  assert.equal((await one.stores.devices.get(R.slice(0, 8))).name, 'Hill');
+  const both = await retainedBook(broker);
+  assert.deepEqual(Object.keys(both.doc.nodes).sort(), [A, R]);
+  assert.equal(both.counter, T0 + 100, 'and the next counter is still above every one seen');
+  // the same old book put back after the owner removed that node: the removal holds
+  await one.stores.devices.remove(R.slice(0, 8));
+  await one.stores.book.removed(R);
+  broker.retain(TOPIC, await B.sealBook(owner, old, counter - 18000));
   one.clock.advance(100);
   await one.sync.run();
   assert.equal(await one.stores.devices.get(R.slice(0, 8)), undefined);
@@ -224,6 +234,18 @@ test('a book another key wrote, an altered one or an older one is ignored and ch
   one.clock.advance(100);
   await one.sync.run();
   assert.equal(await one.stores.devices.get(R.slice(0, 8)), undefined);
+});
+
+test('a clock that was ahead at the last write does not hold the next one', async () => {
+  const broker = createFakeBroker();
+  const one = browser(broker);
+  await one.stores.devices.add({ node: A, key: A, region: '', name: 'Meadow' });
+  one.clock.advance(7200);
+  assert.equal((await one.sync.run()).state, 'written');
+  one.clock.advance(-7200);
+  await one.stores.devices.add({ node: R, key: R, region: '', name: 'Hill' });
+  assert.equal((await one.sync.run()).state, 'written');
+  assert.equal((await retainedBook(broker)).counter, T0 + 7201);
 });
 
 test('a command server that keeps no book: nothing is written', async () => {
