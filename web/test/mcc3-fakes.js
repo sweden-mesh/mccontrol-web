@@ -72,6 +72,10 @@ export function mcc3Broker({ nodes = [], retained = {}, extra = null, relays = [
       mcc3: t.lou20 === false ? null : { node: t.handle }, opened: seen.requests });
     const response = node ? node(f.target, f.body, new Uint8Array(4)) : null;
     const taught = t?.taught ? { pathLen: t.taught.pathLen, path: fromHex(t.taught.path) } : {};
+    if (r.twice === 'early') {                // the node's answer takes its time over the air
+      setTimeout(() => say(0, { sent, snr: r.snr ?? 22, response, ...taught }), 700);
+      return undefined;
+    }
     if (response) say(0, { sent, snr: r.snr ?? 22, response, ...taught }); else say(1, { sent, ...taught });
     if (r.twice === 'late') say(4);
   }

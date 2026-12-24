@@ -145,7 +145,7 @@ export function noRelayWhy(rules, devices, target, now = Date.now()) {
 }
 
 // The relay's misses for `target` after one send through `relayNode`: an answer clears them, a
-// relay that heard none (or said nothing) adds one, a refusal (nothing was sent) leaves them.
+// relay that heard none (or said nothing) adds one, any other word leaves them.
 export function relayMisses(target, relayNode, status) {
   const kept = { ...(target?.relayMisses || {}) };
   if (status === 'answered') delete kept[relayNode];
@@ -164,7 +164,7 @@ export function keptRelayPath(stored, { route, status, taught = null, at }) {
   const fresh = taught ? { pathLen: taught.pathLen, path: taught.path, at } : null;
   if (route === 'path' && stored) {
     if (status === 'answered') return fresh || { pathLen: stored.pathLen, path: stored.path, at: stored.at };
-    if (status !== 'no-answer') return stored;                      // nothing was sent: no evidence
+    if (status !== 'no-answer') return stored;                      // nothing was sent, or not known: no evidence
     const fails = (stored.fails || 0) + 1;
     if (fails < PATH_FAILS) return { ...stored, fails };
     return stored.next || null;

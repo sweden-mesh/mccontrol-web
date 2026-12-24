@@ -177,6 +177,14 @@ test('a forward that reaches the relay twice: the copy is refused as a replay, a
   }
 });
 
+test('a replay alone leaves open whether the node was asked: no count of silences, and no known count of refusals', async () => {
+  const { jobs, stores } = await setup({ radio: { lastForward: 0xfffffff0 }, target: { silence: { direct: 1, base: 4, refused: null } } });
+  const out = await jobs.send({ command: 'get radio', nodes: [T], road: 'relay', relay: via('neighbour') });
+  assert.equal(out.outcomes[0].info.status, 'replay');
+  assert.deepEqual((await stores.devices.get(T)).silence, { direct: 1, base: null, refused: null });
+  assert.deepEqual((await stores.history.list({ node: T }))[0].advice ?? [], []);
+});
+
 test('a taught path is kept on the target per relay and offered as the direct route next time', async () => {
   const { jobs, stores, broker } = await setup({ behind: { taught: { pathLen: 2, path: 'A1B2' }, answer: () => ({ code: 0, reply: 'OK' }) } });
   let t = await stores.devices.get(T);
