@@ -15,7 +15,7 @@
 //   abortRefusal(summary)                why it cannot be aborted, or null
 //
 // A node's state: waiting (on the key in use), sent (offered, not proved), proved (on the new
-// key), failed (the offer was refused or met with silence; it keeps the key in use), cannot (older
+// key), failed (the first offer was refused or met with silence; the key in use still works on it), cannot (older
 // firmware, or not enough known of it: never sent anything). The names in mccontrol/rekey.py are
 // old, offered, new and cannot; failed is `old` with the last attempt remembered.
 //
@@ -79,8 +79,9 @@ export function start({ inUse, next, now }) {
 }
 
 // One node as the round sees it now. `left`: milliseconds the offered key still waits on the node
-// (state sent only); `expired`: it was offered and its 60 minutes are over, so the node has
-// forgotten it and is on the key in use again.
+// (state sent only); `expired`: those 60 minutes are over. The state is still sent: a proof followed
+// the offer, and when only its answer was lost the node took the new key and has it for good. A node
+// that is silent to both keys is on one of them, whatever the clock says.
 export function view(round, rules, device, now) {
   const why = whyNot(rules, device);
   if (why) return { state: STATES.cannot, why, left: null, expired: false, note: null };
@@ -91,7 +92,7 @@ export function view(round, rules, device, now) {
   if (e.state === STATES.failed) return { ...out, state: STATES.failed };
   if (e.state === STATES.sent) {
     const left = e.at + WINDOW_MS - now;
-    return left > 0 ? { ...out, state: STATES.sent, left } : { ...out, expired: true };
+    return { ...out, state: STATES.sent, left: Math.max(0, left), expired: left <= 0 };
   }
   return out;
 }
@@ -100,7 +101,7 @@ export function view(round, rules, device, now) {
 // (signed by the next key). A node on the next key is only proved again.
 export function stepsFor(v, proveOnly = false) {
   if (v.state === STATES.cannot) return [];
-  if (v.state === STATES.proved || (v.state === STATES.sent && proveOnly)) return ['prove'];
+  if (v.state === STATES.proved || (v.state === STATES.sent && proveOnly && !v.expired)) return ['prove'];
   return ['offer', 'prove'];
 }
 
@@ -114,13 +115,12 @@ export const proofAccepted = (result) => Boolean(result && result.verified === t
 // The round after one step to `node` went `ok` or not.
 export function apply(round, node, step, ok, now) {
   const before = round.nodes[node] || null;
-  const live = before?.state === STATES.sent && before.at + WINDOW_MS - now > 0;
   let next;
   if (step === 'offer') {
     if (before?.state === STATES.proved) next = before;
     else if (ok) next = { state: STATES.sent, at: now, note: null };
-    // An earlier offer that still waits is not undone by a later one that did not arrive.
-    else next = live ? { ...before, note: 'offer' } : { state: STATES.failed, at: now, note: 'offer' };
+    // An earlier offer the node took is not undone by a later one that got no yes: it may be on the new key.
+    else next = before?.state === STATES.sent ? { ...before, note: 'offer' } : { state: STATES.failed, at: now, note: 'offer' };
   } else if (step === 'prove') {
     if (ok) next = { state: STATES.proved, at: now, note: null };
     else next = before ? { ...before, note: 'prove' } : { state: STATES.failed, at: now, note: 'prove' };
@@ -139,19 +139,21 @@ export async function rotate({ load, save, rules, device, send, now = () => Date
   const why = whyNot(rules, device);
   if (why) throw new RekeyError(why, { name: device?.name || device?.node }, 'this node cannot take a new key from here');
   const steps = [];
-  for (const step of stepsFor(view(round, rules, device, now()), proveOnly)) {
+  const was = view(round, rules, device, now());
+  for (const step of stepsFor(was, proveOnly)) {
     const outcome = await send(step === 'offer' ? 'old' : 'new', step === 'offer' ? offerCommand(round.next) : PROOF_COMMAND, device);
     const ok = step === 'offer' ? offerAccepted(outcome?.result) : proofAccepted(outcome?.result);
     round = apply(round, device.node, step, ok, now());
     await save(round);
     steps.push({ step, ok, outcome });
-    if (!ok) break;
+    // A node that took the new key unseen is silent to the offer: only the proof can tell.
+    if (!ok && !(step === 'offer' && was.state === STATES.sent)) break;
   }
   return { state: view(round, rules, device, now()).state, steps, round };
 }
 
 // The round over the owner's nodes: who is on the next key (proved), who could be and is not
-// (pending; `sent` is those of them an offer still waits on, who may have taken it unseen), and
+// (pending; `sent` is those of them that took an offer and may have taken the key unseen), and
 // who cannot be reached from here (cannot: [{ device, why }]).
 export function summary(round, rules, devices, now) {
   const out = { proved: [], pending: [], sent: [], cannot: [] };

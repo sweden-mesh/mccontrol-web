@@ -193,8 +193,8 @@ export function rekeyBlock(ctx, { onRound = () => {} } = {}) {
   }
 
   const stateText = (v) => (v.state === STATES.cannot ? t(`rekey.why.${v.why}`)
-    : v.state === STATES.sent ? t('rekey.state.sent', { min: minutesLeft(v.left) })
-      : v.expired ? t('rekey.state.expired') : t(`rekey.state.${v.state}`));
+    : v.expired ? t('rekey.state.expired')
+      : v.state === STATES.sent ? t('rekey.state.sent', { min: minutesLeft(v.left) }) : t(`rekey.state.${v.state}`));
 
   // What one send came to, in the words every other screen uses for a result.
   function resultLine(device, { step, outcome }) {
@@ -281,7 +281,7 @@ export function rekeyBlock(ctx, { onRound = () => {} } = {}) {
         const here = running?.node === device.node;
         const lines = said.get(device.node) || [];
         const buttons = v.state === STATES.cannot || v.state === STATES.proved ? []
-          : v.state === STATES.sent ? [act(t('rekey.prove'), [device], true), act(t('rekey.sendAgain'), [device])]
+          : v.state === STATES.sent && !v.expired ? [act(t('rekey.prove'), [device], true), act(t('rekey.sendAgain'), [device])]
             : [act(t(v.state === STATES.failed || v.expired ? 'rekey.sendAgain' : 'rekey.send'), [device])];
         return h('tr', {},
           h('th', { scope: 'row' }, nameOf(device), air(device) && buttons.length ? viaLine(device, devices, now) : null),

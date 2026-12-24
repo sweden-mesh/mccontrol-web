@@ -1,5 +1,5 @@
 # mccontrol-spec as copied here by scripts/spec-sync.mjs: never edit by hand
-source sweden-mesh/mccontrol-spec v0.9.1
+source sweden-mesh/mccontrol-spec v0.9.2
 8ea07e3d44189fc4ac70c1aa04cb5cde62e8ef0b3ee973b640bb661a7a81b81c  data/areas.json  web/lib/data/areas.json
 350f43367da9ef7b3c581afa6c6bd56a3b954c022a6963ca8ab5bc75e517108d  data/brokers.json  web/lib/data/brokers.json
 47710f8673cfce9b63b768590a3ebb37b6a358405ab46a99e970c35f384b972e  data/cautions.json  web/lib/data/cautions.json
@@ -7,7 +7,7 @@ source sweden-mesh/mccontrol-spec v0.9.1
 f8cf7a394670957bc58d2e91d50555f3cfd92299ccdf6ac02ae09a521ddc3e97  data/denylist.json  web/lib/data/denylist.json
 c8d085f3b8fbaf43b5827b87ea8974d79be1851923e5777b83cf9a1289799162  data/facts.json  web/lib/data/facts.json
 8ff255a58ce78a9528ec59285c7b345b37503e54d1ba6bce6a0d2dd03e09193d  data/firmware.json  web/lib/data/firmware.json
-07042cf932462fe3f49559aebd1a404bdbbd315c61eef36d98be574a2b750d78  data/help.json  web/lib/data/help.json
+571568215e79ff27a606bd83f600c4fa3d36d245860432f3ec97622ca0bb7913  data/help.json  web/lib/data/help.json
 da011f08f46db6444bf646e2ee43ca719b8a323dc0bdbe6bec6a5e348bf29d0e  data/protocol.json  web/lib/data/protocol.json
 98046f62ea54d6ad716f251cd1f1d9cfafd11fa693167b07601c32a768da0a12  data/results.json  web/lib/data/results.json
 b0cd4a3421eb1311b631283ea5127db1514bd5936f4c9c64267df5c102e642db  vectors/history-vectors.json  web/test/history-vectors.json

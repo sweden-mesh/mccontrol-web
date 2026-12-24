@@ -119,26 +119,46 @@ test('a later offer that did not arrive does not undo one that still waits', asy
   const b = bench({ 'new ver TEST-solar': false });
   await b.rotate(SOLAR);
   const at = b.round.nodes[SOLAR.node].at;
-  const again = bench({ 'old rekey TEST-solar': false });
+  const again = bench({ 'old rekey TEST-solar': false, 'new ver TEST-solar': false });
   again.round = b.round; again.now = b.now + 60000;
   assert.equal((await again.rotate(SOLAR)).state, STATES.sent);
   assert.equal(again.round.nodes[SOLAR.node].at, at, 'the hour runs from the offer the node took');
 });
 
-test('the window: after 60 minutes the node has forgotten the key, and only a new offer helps', async () => {
+test('the window: after 60 minutes the key may be forgotten or taken unseen, so it is offered and proved', async () => {
   const b = bench({ 'new ver TEST-solar': false });
   await b.rotate(SOLAR);
   b.now += WINDOW_MS - 1;
   assert.equal(b.state(SOLAR), STATES.sent);
   b.now += 1;
   const v = view(b.round, rules, SOLAR, b.now);
-  assert.deepEqual([v.state, v.expired, v.left], [STATES.waiting, true, null]);
+  assert.deepEqual([v.state, v.expired, v.left], [STATES.sent, true, 0]);
   assert.deepEqual(stepsFor(v, true), ['offer', 'prove'], 'a proof alone would be signed by a key the node no longer holds');
   const again = bench();
   again.round = b.round; again.now = b.now;
   await again.rotate(SOLAR, { proveOnly: true });
   assert.deepEqual(again.sent.map((s) => s[0]), ['old', 'new']);
-  assert.equal(b.sum().sent.length, 0, 'an expired offer is not counted as one that may have been taken');
+  assert.equal(b.sum().sent.length, 1, 'the owner is still warned by name before aborting');
+});
+
+test('a node that took the new key while its answer was lost is found by the next try, also after the hour', async () => {
+  for (const later of [60000, WINDOW_MS + 60000, 3 * WINDOW_MS]) {
+    const b = bench({ 'new ver TEST-solar': false });
+    await b.rotate(SOLAR);
+    const again = bench({ 'old rekey TEST-solar': false });      // on the new key: silent to the one in use
+    again.round = b.round; again.now = b.now + later;
+    assert.equal((await again.rotate(SOLAR)).state, STATES.proved, String(later));
+    assert.deepEqual(again.sent.map((s) => s[0]), ['old', 'new']);
+  }
+});
+
+test('silent to both keys after the hour: still sent, never "on the key in use"', async () => {
+  const b = bench({ 'new ver TEST-solar': false });
+  await b.rotate(SOLAR);
+  const again = bench({ 'old rekey TEST-solar': false, 'new ver TEST-solar': false });
+  again.round = b.round; again.now = b.now + 2 * WINDOW_MS;
+  assert.equal((await again.rotate(SOLAR)).state, STATES.sent);
+  assert.deepEqual(again.sum().sent.map((d) => d.node), [SOLAR.node]);
 });
 
 test('an answer that opens under the new key proves the node took it, a refusal too', async () => {
