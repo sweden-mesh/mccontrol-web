@@ -116,7 +116,7 @@ test('a dense series folds into buckets: the lowest, highest and mean of each, n
 });
 
 test('the sparkline: one line per unbroken run on the chart\'s volt axis, a dot for a lone reading and the newest', () => {
-  const v = batteryView([A(NOW - 6 * 86400, 4180), A(NOW - 6 * 86400 + 3600, 4200), A(NOW - 86400, 4190)], { range: '7d', now: NOW * 1000 });
+  const v = batteryView([A(NOW - 6 * 86400, 4180), A(NOW - 6 * 86400 + 3600, 4200), A(NOW - 6 * 86400 + 7200, 4190), A(NOW - 86400, 4190)], { range: '7d', now: NOW * 1000 });
   const { lines, dots } = sparkPaths(v);
   assert.equal(lines.length, 1);
   assert.equal(dots.length, 1);

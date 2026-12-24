@@ -130,6 +130,12 @@ export function clockTime(ctx, at, now = Date.now()) {
   return d.toLocaleDateString(ctx.lang, { day: 'numeric', month: 'short' });
 }
 
+// The same short time, with the full date and time on hover (W-79).
+export function clockStamp(ctx, at) {
+  const d = new Date(at);
+  return h('time', { datetime: d.toISOString(), title: d.toLocaleString(ctx.lang) }, clockTime(ctx, at));
+}
+
 // Redraw `fn` every minute (ages move) until the signal aborts.
 export function everyMinute(signal, fn) {
   let timer = null;

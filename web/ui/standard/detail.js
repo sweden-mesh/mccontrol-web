@@ -20,7 +20,7 @@ import { canUpdate, editForm, factList, firmwareBlock, nodeFacts, REGION_SET, ru
 import { runSetPanel } from '../screens/sets.js';
 import { verifyBlock } from '../screens/verify.js';
 import { commandLine } from '../tiles/node-view.js';
-import { tookText, age, clockTime, stateMark } from '../tiles/kit.js';
+import { tookText, age, clockStamp, stateMark } from '../tiles/kit.js';
 import { mapModel, nodeRegions, nodeStatus } from '../tiles/data.js';
 import { areaNodes } from '../tiles/map.js';
 import { dataChanged, jobs, onDataChanged, onJobs } from '../tiles/sources.js';
@@ -257,7 +257,7 @@ function overview(ctx, svc, device, st, release, onPick, onTab) {
   // (or "no answer") takes its place: through a relay or the mesh that is up to two minutes.
   let answered = null;          // the history rows, once read
   const pendingRows = () => jobs().filter((j) => j.nodes?.includes(device.node)).map((j) => h('tr', { class: 'std-pending' },
-    h('td', { class: 'muted std-time' }, clockTime(ctx, new Date(j.at).toISOString())),
+    h('td', { class: 'muted std-time' }, clockStamp(ctx, j.at)),
     h('td', { class: 'muted std-took' }, tookText(ctx, Date.now() - j.at)), h('td', {}, h('code', {}, j.command)),
     h('td', {}, stateMark(ctx, 'unknown', [ctx.t('std.pending') + left(j), j.text].filter(Boolean).join(' · ')))));
   // " (87 s)": the seconds until the wait gives up, counted down while a row is pending.
@@ -279,7 +279,7 @@ function overview(ctx, svc, device, st, release, onPick, onTab) {
       const x = explainEvent(ctx, svc, e, device);
       const state = { ok: 'ok', refused: 'alert', forged: 'alert', silent: 'warn', notUpdated: 'alert' }[x.kind] || 'unknown';
       const open = h('a', { href: `#result/${encodeURIComponent(e.id)}` }, h('code', {}, e.command));
-      return h('tr', {}, h('td', { class: 'muted std-time' }, clockTime(ctx, e.at)), h('td', { class: 'muted std-took' }, tookText(ctx, e.tookMs)), h('td', {}, open),
+      return h('tr', {}, h('td', { class: 'muted std-time' }, clockStamp(ctx, e.at)), h('td', { class: 'muted std-took' }, tookText(ctx, e.tookMs)), h('td', {}, open),
         h('td', {}, stateMark(ctx, state, x.kind === 'ok' ? x.text : x.kind === 'silent' ? ctx.t('history.kind.silent') : x.text)));
     });
     drawTable();
