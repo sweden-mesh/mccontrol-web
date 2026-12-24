@@ -340,20 +340,20 @@ export async function differs(mine, server) {
 }
 
 // A copy that fits: first without the fields of removed nodes, then without the oldest removal
-// entries. A removal of a node that `server` still lists stays: without it the program that lists the
-// node would write it back for ever. TooBig when that does not fit; the caller then writes nothing and
-// says so.
+// entries. A removal of a node that `server` still lists goes last: without it the program that lists
+// the node would write it back for ever. TooBig when even the listed nodes do not fit; the caller then
+// writes nothing and says so.
 export async function prune(doc, server = null) {
   if (await fits(doc)) return doc;
   const out = JSON.parse(canonicalString(doc));
   const gone = Object.keys(out.nodes).filter((key) => !listed(out.nodes[key]));
   for (const key of gone) delete out.nodes[key].f;
   if (await fits(out)) return out;
-  const old = gone.filter((key) => !(server && Object.hasOwn(server.nodes, key) && listed(server.nodes[key])));
-  old.sort((x, y) => ((out.nodes[x].removed || 0) - (out.nodes[y].removed || 0)) || byCodePoint(x, y));
-  for (const key of old) {
+  const unheard = (key) => Boolean(server && Object.hasOwn(server.nodes, key) && listed(server.nodes[key]));
+  gone.sort((x, y) => (unheard(x) - unheard(y)) || ((out.nodes[x].removed || 0) - (out.nodes[y].removed || 0)) || byCodePoint(x, y));
+  for (const key of gone) {
     delete out.nodes[key];
     if (await fits(out)) return out;
   }
-  throw new TooBig('the book is too big even without the old removals');
+  throw new TooBig('the book is too big even without the removed nodes');
 }

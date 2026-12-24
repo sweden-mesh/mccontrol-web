@@ -272,9 +272,11 @@ test('a removal the server has not heard of is not cut away', async () => {
   const out = await B.prune(mine, server);
   assert.ok(await B.fits(out));
   assert.ok(oldest in out.nodes && !(other in out.nodes));
-  // when not even that removal fits, nothing is written, and the owner is told
-  const full = Object.fromEntries(Object.entries(nodes).map(([k, e]) => [k, k === oldest ? e : { ...e, removed: null }]));
-  await assert.rejects(B.prune({ ...mine, nodes: full }, server), B.TooBig);
+  // many removed at once: as many as fit are told, the newest first, and the list is not too big
+  const listing = { ...server, nodes: Object.fromEntries(Object.keys(nodes).map((k) => [k, { added: 1 }])) };
+  const told = Object.values((await B.prune(mine, listing)).nodes).filter((e) => !B.listed(e)).map((e) => e.removed);
+  assert.ok(told.length > 0);
+  assert.equal(Math.min(...told), 1000 + 280 - told.length);
 });
 
 test('a text without its last quote is looked through once, and a byte order mark is refused', async () => {
