@@ -58,6 +58,7 @@ export function mcc3Broker({ nodes = [], retained = {}, extra = null, relays = [
       if (r.lastForward !== undefined && f.counter <= r.lastForward) return say(4);
       r.lastForward = f.counter;
     }
+    if (r.twice === 'early') say(4);          // MQTT delivered it again: the copy is refused before the node has answered
     if (r.busy) return say(6);
     const flood = f.route !== mcc3.ROUTES.direct;
     if ((r.forwardsLeft ?? 10) < 1 || (flood && (r.floodsLeft ?? 2) < 1)) return say(7);
@@ -71,7 +72,8 @@ export function mcc3Broker({ nodes = [], retained = {}, extra = null, relays = [
       mcc3: t.lou20 === false ? null : { node: t.handle }, opened: seen.requests });
     const response = node ? node(f.target, f.body, new Uint8Array(4)) : null;
     const taught = t?.taught ? { pathLen: t.taught.pathLen, path: fromHex(t.taught.path) } : {};
-    return response ? say(0, { sent, snr: r.snr ?? 22, response, ...taught }) : say(1, { sent, ...taught });
+    if (response) say(0, { sent, snr: r.snr ?? 22, response, ...taught }); else say(1, { sent, ...taught });
+    if (r.twice === 'late') say(4);
   }
   const broker = createFakeBroker({
     chunk: 'merge',

@@ -460,9 +460,9 @@ export function createJobs({
     }
     if (r?.name === 'off' && !via.guest && via.alive) await stores.devices.update(via.node, { alive: { ...via.alive, relay: false } });
     const kept = { node: info.relay, route, status: info.status, sent: info.sent, snr: info.snr };
-    // Only 'answered' and 'no-answer' say the relay sent; a relay that said nothing may have.
-    const how = r && !['answered', 'no-answer'].includes(r.name) ? false
-      : { direct: !isFlood(route), unknown: !r || (r.name === 'answered' && !result) };
+    // Only 'answered' and 'no-answer' say the relay sent; one that said nothing, or 'replay', may have.
+    const how = r && !['answered', 'no-answer', 'replay'].includes(r.name) ? false
+      : { direct: !isFlood(route), unknown: !r || r.name === 'replay' || (r.name === 'answered' && !result) };
     if (fallback && result?.code === 19) {
       await land(device, command, out.topic, result, batch, 'mesh closed: sent over MQTT', 'relay', kept, how);
       const fresh = (await stores.devices.get(device.node)) || device;

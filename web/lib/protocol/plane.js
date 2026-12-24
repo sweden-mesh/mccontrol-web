@@ -230,11 +230,14 @@ export async function forwardMcc3({
   const topic = commandTopic(key);
   const reply = replyTopic(rid);
   let result = null;
+  let replay = null;
   const onMessage = (msgTopic, bytes) => {
     if (msgTopic !== reply) return;
     let r;
     try { r = openForwardResult(keys, bytes); } catch { return; }      // a command's result, another relay's, or altered
-    if (r.counter === counter) result = r;
+    if (r.counter !== counter) return;
+    if (r.name === 'replay') replay = r;      // MQTT can deliver it twice: the first copy's answer may still come
+    else result = r;
   };
   const client = await connectPlane(config, { connect, onMessage, now });
   try {
@@ -244,7 +247,7 @@ export async function forwardMcc3({
   } finally {
     await client.close();
   }
-  return { topic, payload, result };
+  return { topic, payload, result: result ?? replay };
 }
 
 // -- alive -------------------------------------------------------------------------------------

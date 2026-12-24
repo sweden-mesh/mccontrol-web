@@ -102,8 +102,8 @@ export function explain(ctx, svc, result, device = null, road = 'mqtt', relay = 
   if (!result && road === 'relay') {
     const status = relay?.status ?? null;
     // The relay refused (busy, rate-limited, ...): nothing went on the air, so it is the relay's
-    // refusal, said as such, not the node's silence (W-41).
-    if (status !== null && !['answered', 'no-answer'].includes(status)) {
+    // refusal, said as such, not the node's silence (W-41). 'replay' alone does not say that.
+    if (status !== null && !['answered', 'no-answer', 'replay'].includes(status)) {
       return { kind: 'refused', text: ctx.t('send.res.relayRefused', { status }), help: relayHelp(ctx, svc, status) };
     }
     return { kind: 'silent', text: ctx.t('send.res.silent'), help: relayHelp(ctx, svc, status) + (status === 'no-answer' ? ` ${silent()}` : '') };

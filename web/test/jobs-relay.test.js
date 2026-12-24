@@ -167,6 +167,16 @@ test('each status of a forward result; no answer is silence, never a refusal', a
   assert.equal(f.outcomes[0].info.status, 'rate-limited');
 });
 
+test('a forward that reaches the relay twice: the copy is refused as a replay, and the answer to the first counts', async () => {
+  for (const twice of ['early', 'late']) {
+    const { jobs, stores } = await setup({ radio: { twice } });
+    const out = await jobs.send({ command: 'get radio', nodes: [T], road: 'relay', relay: via('neighbour') });
+    assert.equal(out.outcomes[0].result?.ok, true, twice);
+    const [e] = await stores.history.list({ node: T });
+    assert.deepEqual([e.code, e.relay.status, e.relay.sent], [0, 'answered', 1], twice);
+  }
+});
+
 test('a taught path is kept on the target per relay and offered as the direct route next time', async () => {
   const { jobs, stores, broker } = await setup({ behind: { taught: { pathLen: 2, path: 'A1B2' }, answer: () => ({ code: 0, reply: 'OK' }) } });
   let t = await stores.devices.get(T);
@@ -451,9 +461,10 @@ test('history in words: which relay, the route, the SNR; the relay\'s status in 
     assert.match(relayMark(ctx, e('answered', { snr: 5.5 }), { [R]: 'Meadow' }), /Meadow.*5\.5 dB$/);
     for (const [code, name] of Object.entries(all.results.forward.statuses).slice(1)) {
       const x = explainEvent(ctx, svc, e(name));
-      // 1 (no-answer) went on the air and is silence; 2 and up: the relay sent nothing
-      assert.equal(x.kind, name === 'no-answer' ? 'silent' : 'refused', name);
-      if (name !== 'no-answer') assert.equal(x.text, strings['send.res.relayRefused'].replace('{status}', name), name);
+      // 1 (no-answer) went on the air and is silence, 4 (replay) may have; the others: the relay sent nothing
+      const silent = ['no-answer', 'replay'].includes(name);
+      assert.equal(x.kind, silent ? 'silent' : 'refused', name);
+      if (!silent) assert.equal(x.text, strings['send.res.relayRefused'].replace('{status}', name), name);
       const spec = lang === 'sv' ? all.results.forward.help_sv[code] : all.results.forward.help[code];
       // only "no answer" went on the air: it alone gets what the silence can mean
       assert.equal(x.help, name === 'no-answer' ? `${spec} ${strings['road.adviceSilent']}` : spec, name);
