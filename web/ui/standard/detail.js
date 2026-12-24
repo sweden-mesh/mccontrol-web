@@ -13,7 +13,8 @@ import { lastHeard, shortVersion } from '../../lib/jobs/overview.js';
 import { updateAvailable } from '../../lib/jobs/releases.js';
 import { schemeWhy } from '../../lib/jobs/scheme.js';
 import { lowBatteryVolts, notHeardHours } from '../screens/settings-store.js';
-import { batteryOf, explainEvent, heardWords, nameOf } from '../screens/node-kit.js';
+import { batteryOf, explainEvent, heardWords, keyGate, nameOf } from '../screens/node-kit.js';
+import { batterySpark } from '../screens/stats-battery.js';
 import * as historyScreen from '../screens/history.js';
 import { canUpdate, editForm, factList, firmwareBlock, nodeFacts, REGION_SET, runUpdate } from '../screens/node.js';
 import { runSetPanel } from '../screens/sets.js';
@@ -153,8 +154,8 @@ function overview(ctx, svc, device, st, release, onPick, onTab) {
   const nb = h('button', { type: 'button', class: 'link-button std-nb' }, ctx.t('std.neighbours'));
   nb.addEventListener('click', () => ctx.navigate(`#neighbours/${device.node}`), { signal: ctx.signal });
   const nbValue = h('dd', {}, '–');
-  const stats = h('button', { type: 'button', class: 'tool std-small' }, ctx.t('tile.stats'));
-  stats.addEventListener('click', () => ctx.navigate(`#stats/${device.node}`), { signal: ctx.signal });
+  const spark = h('span', { class: 'std-spark' });
+  batterySpark(spark, device, ctx, { svc, locked: keyGate(ctx).locked }).catch(() => {});
   const fleet = device.fleet || {};
   // "Update now" beside "update available", when this node can take the update over the control
   // plane: it asks the node first (`ota check`) and updates only when the node says one fits.
@@ -205,7 +206,7 @@ function overview(ctx, svc, device, st, release, onPick, onTab) {
       h('dt', {}, ctx.t('std.scheme')), h('dd', {}, schemeText(ctx, svc, device)),
       h('dt', {}, nb), nbValue),
     updateOut,
-    h('p', { class: 'std-actions' }, stats));
+    h('p', { class: 'std-actions std-stats' }, spark, h('a', { href: `#stats/${device.node}`, 'aria-label': ctx.t('std.moreStats') }, ctx.t('std.more'))));
   events.then((list) => {
     const last = list.find((e) => e.command === 'neighbors' && e.code === 0 && e.reply);
     const parsed = last ? parseNeighbors(last.reply) : [];

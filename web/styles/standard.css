@@ -147,8 +147,14 @@ html[data-layout="standard"] body { padding: 0; }
 .std-nb { color: var(--accent); }
 .std-tag { font-size: .8125rem; font-weight: 600; color: var(--warn); }
 .std-actions { margin: 12px 0 0; display: flex; gap: 8px; flex-wrap: wrap; }
+.std-stats { align-items: center; gap: 8px 16px; }
+.std-stats a { display: inline-flex; align-items: center; min-height: 32px; }
+.std-spark { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.std-spark:empty { display: none; }
+.std-spark .batt-spark { display: block; flex: none; }
+.batt-spark-words { font-size: .8125rem; }
 .std .std-small { min-height: 32px; font-size: .8125rem; }
-@media (width < 45em), (pointer: coarse) { .std .std-small { min-height: var(--tap); } }
+@media (width < 45em), (pointer: coarse) { .std .std-small, .std-stats a { min-height: var(--tap); } }
 .std-p-send .cmd-line { border-top: 0; margin: 0; padding: 0; }
 /* The command line wraps by its panel's width, as in the NODE tile (tiles.css). */
 .std-p-send { container: tile / inline-size; }

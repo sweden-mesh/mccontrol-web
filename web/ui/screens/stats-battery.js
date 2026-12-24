@@ -247,3 +247,46 @@ export function batteryPanel(el, nodeId, ctx, { range = '7d', svc, locked = fals
   })();
   return { ready, show: async (r) => { range = r; await draw(); } };
 }
+
+// The node page's sparkline: 7 days, what is kept here at once, then (unlocked) what is newer, asked
+// at most every 15 minutes per node, since the page is drawn again whenever the node's data change.
+// Same line, same volt axis as the chart above, so a battery that hardly moves looks flat.
+export const SPARK = Object.freeze({ range: '7d', w: 160, h: 36, askEvery: 15 * 60000 });
+const asked = new Map();   // node key -> when the command server was last asked
+
+export function sparkPaths(view, { w, h: tall } = SPARK, pad = 3) {
+  if (!view.readings.length) return { lines: [], dots: [] };
+  const { lo, hi } = voltScale(view.min, view.max);
+  const at = (i) => {
+    const r = view.readings[i];
+    return `${(pad + ((r.t - view.from) / (view.to - view.from)) * (w - 2 * pad)).toFixed(1)},${(pad + ((hi - r.v) / (hi - lo)) * (tall - 2 * pad)).toFixed(1)}`;
+  };
+  return { lines: view.segments.filter((seg) => seg.length > 1).map((seg) => seg.map(at).join(' ')),
+    dots: [...new Set([...view.segments.filter((seg) => seg.length === 1).map((seg) => seg[0]), view.readings.length - 1])].map((i) => at(i).split(',')) };
+}
+
+// `el` is filled when there is something to draw, and left empty when not.
+export async function batterySpark(el, device, ctx, { svc, locked = false, now = () => Date.now() }) {
+  const key = (device.key || '').toUpperCase();
+  if (!key) return;
+  const f = formats(ctx.lang);
+  const draw = async () => {
+    const points = await svc.stores.readings.list(key, Math.floor(now() / 1000) - RANGES[SPARK.range]);
+    if (ctx.signal?.aborted) return;
+    const view = batteryView(points, { range: SPARK.range, now: now() });
+    if (!view.latest) { el.replaceChildren(); return; }
+    const { lines, dots } = sparkPaths(view);
+    el.replaceChildren(
+      s('svg', { class: 'batt-spark', viewBox: `0 0 ${SPARK.w} ${SPARK.h}`, width: SPARK.w, height: SPARK.h, 'aria-hidden': 'true', focusable: 'false' },
+        ...lines.map((points_) => s('polyline', { points: points_, class: 'spark-line' })),
+        ...dots.map(([cx, cy]) => s('circle', { cx, cy, r: 2, class: 'spark-dot' }))),
+      h('span', { class: 'muted batt-spark-words' }, ctx.t('batt.spark', { min: f.v(view.min), max: f.v(view.max) })));
+  };
+  await draw();
+  if (locked || now() - (asked.get(key) ?? -Infinity) < SPARK.askEvery) return;
+  asked.set(key, now());
+  try {
+    const result = await svc.jobs.readings({ key, signal: ctx.signal });
+    if (result.added) await draw();
+  } catch { asked.delete(key); /* what is kept stays; the statistics page says why */ }
+}

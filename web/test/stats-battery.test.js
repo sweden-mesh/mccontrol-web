@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { RANGES, batteryView, nearest, voltScale } from '../lib/stats/battery.js';
-import { fetchNote, summaryText, timeTicks } from '../ui/screens/stats-battery.js';
+import { SPARK, batterySpark, fetchNote, sparkPaths, summaryText, timeTicks } from '../ui/screens/stats-battery.js';
 import { translator } from '../i18n/i18n.js';
 
 const NOW = 1795000000;
@@ -113,4 +113,32 @@ test('a dense series folds into buckets: the lowest, highest and mean of each, n
   assert.equal(b[0][1].t, F + 7300, 'a bucket of one keeps its time');
   assert.equal(b[1].length, 1);
   assert.ok(close(b[1][0].lo, 3.5) && close(b[1][0].hi, 3.7));
+});
+
+test('the sparkline: one line per unbroken run on the chart\'s volt axis, a dot for a lone reading and the newest', () => {
+  const v = batteryView([A(NOW - 6 * 86400, 4180), A(NOW - 6 * 86400 + 3600, 4200), A(NOW - 86400, 4190)], { range: '7d', now: NOW * 1000 });
+  const { lines, dots } = sparkPaths(v);
+  assert.equal(lines.length, 1);
+  assert.equal(dots.length, 1);
+  const ys = lines[0].split(' ').map((p) => Number(p.split(',')[1]));
+  assert.ok(ys[0] - ys[1] > 0 && ys[0] - ys[1] < SPARK.h / 4, `20 mV is a small step, not the whole height: ${ys}`);
+  assert.deepEqual(sparkPaths(batteryView([], { range: '7d', now: NOW * 1000 })), { lines: [], dots: [] });
+});
+
+test('the sparkline asks the command server once in 15 minutes per node, never with a locked key, again after a failure', async () => {
+  let asks = 0;
+  let fail = true;
+  let t = NOW * 1000;
+  const svc = { stores: { readings: { list: async () => [] } }, jobs: { readings: async () => { asks += 1; if (fail) throw new Error('down'); return { added: 0 }; } } };
+  const go = (locked = false) => batterySpark({ replaceChildren() {} }, { key: 'ab'.repeat(32) }, ctx, { svc, locked, now: () => t });
+  await go(true);
+  assert.equal(asks, 0);
+  await go(); await go();
+  assert.equal(asks, 2, 'a failed ask is not remembered');
+  fail = false;
+  await go(); await go();
+  assert.equal(asks, 3);
+  t += SPARK.askEvery;
+  await go();
+  assert.equal(asks, 4);
 });
