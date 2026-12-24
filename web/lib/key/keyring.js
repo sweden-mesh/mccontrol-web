@@ -156,10 +156,16 @@ export function createKeyring({
     // The next key lives in the record this would remove.
     if (existing.some((r) => r.next)) throw new Error('A key replacement is under way. Finish or abort it first.');
     const sealed = await sealSeed(seed, passphrase, { iterations });
+    // The key it takes the place of and those kept before stay, each under its own passphrase: a
+    // node may obey only one of them, and importing a kept key must not cost the others.
+    const at = nowIso(clock);
+    const replaced = existing.flatMap((r) => [...(r.replaced || []), { id: r.id, at, wrap: r.wraps.passphrase }])
+      .filter((r) => r.id !== sealed.public_key);
     const record = {
-      id: sealed.public_key, created: nowIso(clock), source,
+      id: sealed.public_key, created: at, source,
       wraps: { passphrase: sealed }, backup: null,
       settings: { autoLockMinutes: DEFAULT_AUTO_LOCK }, persist: null,
+      ...(replaced.length ? { replaced } : {}),
     };
     // The browser may answer the request to keep the storage with a prompt, and Firefox leaves
     // the request unanswered until the owner answers the prompt, which may be never. The key is
@@ -303,19 +309,23 @@ export function createKeyring({
       const seed = await openSealed(record.wraps.passphrase, passphrase);
       try {
         const sealed = await sealSeed(seed, fresh, { iterations });
-        // The next key and the replaced ones follow: one passphrase opens everything kept here.
+        // The next key and the replaced ones follow. A replaced key that was kept under another
+        // passphrase stays as it is.
         const reseal = async (wrap) => {
           const s = await openSealed(wrap, passphrase);
           try { return await sealSeed(s, fresh, { iterations }); } finally { s.fill(0); }
         };
         const nextWrap = record.next ? await reseal(record.next.wrap) : null;
-        const replaced = [];
-        for (const r of record.replaced || []) replaced.push({ ...r, wrap: await reseal(r.wrap) });
+        const resealed = new Map(nextWrap ? [[record.next.id, nextWrap]] : []);
+        for (const r of record.replaced || []) {
+          try { resealed.set(r.id, await reseal(r.wrap)); } catch { /* another passphrase */ }
+        }
         await update((r) => {
           r.wraps = { ...r.wraps, passphrase: sealed };
           r.passphraseChanged = nowIso(clock);
           if (r.next && nextWrap) r.next = { ...r.next, wrap: nextWrap, passphraseChanged: r.passphraseChanged };
-          if (replaced.length) r.replaced = replaced;
+          // By id, on the list as it is now: another tab may have added a key or forgotten one.
+          if (r.replaced) r.replaced = r.replaced.map((x) => (resealed.has(x.id) ? { ...x, wrap: resealed.get(x.id) } : x));
         });
       } finally {
         seed.fill(0);

@@ -110,6 +110,35 @@ test('abort with keep: a next key a node may have taken stays among the replaced
   assert.match((await ring.replacedBackup(next, PASS)).filename, /^mccontrol-key-/);
 });
 
+test('importing a kept key keeps the others and the one it takes the place of, each under its own passphrase', async () => {
+  const { ring, inUse } = await ringWithKey();
+  const kept = [];
+  for (let i = 0; i < 2; i += 1) { kept.push(await ring.rekeyStart(PASS)); await ring.rekeyAbort({ keep: true }); }
+  const file = await ring.replacedBackup(kept[0], PASS);
+  assert.equal((await ring.importKey(file.text, PASS, { replace: true })).publicKeyHex, kept[0]);
+  const ids = async () => (await ring.status()).replaced.map((r) => r.publicKeyHex);
+  assert.deepEqual(await ids(), [kept[1], inUse], 'nothing lost, and the key in use is not listed as replaced');
+  const OTHER = 'another passphrase';
+  await ring.create(OTHER, { replace: true });
+  await ring.changePassphrase(OTHER, 'a third passphrase');
+  assert.deepEqual(await ids(), [kept[1], inUse, kept[0]]);
+  for (const id of await ids()) assert.ok((await ring.replacedBackup(id, PASS)).text, 'still opens with the passphrase it had');
+});
+
+test('a passphrase change does not write over a key another tab kept meanwhile, nor bring back a forgotten one', async () => {
+  const { storage, ring } = await ringWithKey();
+  const gone = await ring.rekeyStart(PASS);
+  await ring.rekeyAbort({ keep: true });
+  const next = await ring.rekeyStart(PASS);
+  const tab = createKeyring({ storage, ...fast });
+  const change = ring.changePassphrase(PASS, 'a third passphrase');
+  await tab.forgetReplaced(gone);
+  await tab.rekeyAbort({ keep: true });
+  await change;
+  assert.deepEqual((await ring.status()).replaced.map((r) => r.publicKeyHex), [next]);
+  assert.ok((await ring.replacedBackup(next, 'a third passphrase')).text);
+});
+
 test('finish: the next key becomes the key, and the replaced one is kept sealed until the owner forgets it', async () => {
   const { storage, ring, inUse } = await ringWithKey();
   const old = ring.handle();
