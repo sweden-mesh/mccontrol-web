@@ -12,9 +12,10 @@ import { createFakeBroker } from '../lib/demo/broker.js';
 import { createDiscovery, META } from '../lib/discovery/index.js';
 import { configFor } from '../lib/protocol/transport.js';
 import { keyFromSeed } from '../lib/key/handle.js';
-import { fromHex, fromUtf8 } from '../lib/bytes.js';
+import { fromHex, fromUtf8, utf8 as fromUtf8Bytes } from '../lib/bytes.js';
 import { data } from './protocol-helpers.js';
 import { connectVia, M } from './mcc3-fakes.js';
+import { withBook } from '../lib/protocol/plane.js';
 
 const owner = keyFromSeed(fromHex(M.book.keys.command_seed));
 const OWNER = owner.publicKeyHex;
@@ -246,6 +247,91 @@ test('a clock that was ahead at the last write does not hold the next one', asyn
   await one.stores.devices.add({ node: R, key: R, region: '', name: 'Hill' });
   assert.equal((await one.sync.run()).state, 'written');
   assert.equal((await retainedBook(broker)).counter, T0 + 7201);
+});
+
+// The book as a peer whose clock is ahead wrote it: the node added and named at `t`.
+const aheadBook = async (broker, t) => broker.retained.set(TOPIC, fromUtf8Bytes(await B.sealBook(owner,
+  { v: 1, at: t, by: 'cli', nodes: { [A]: { added: t, removed: null, f: { name: ['Wrong', t] } } } }, t)));
+
+test('a new name wins over one from a clock that was ahead, on a node here and on one added again', async () => {
+  const broker = createFakeBroker();
+  const one = browser(broker);
+  const id = A.slice(0, 8);
+  await aheadBook(broker, T0 + 18000);
+  await one.sync.run();
+  assert.equal((await one.stores.devices.get(id)).name, 'Wrong');
+  await one.stores.devices.update(id, { name: 'Meadow' });
+  assert.equal((await one.sync.run()).state, 'written');
+  assert.equal((await one.stores.devices.get(id)).name, 'Meadow');
+  assert.deepEqual((await retainedBook(broker)).doc.nodes[A].f.name, ['Meadow', T0 + 18001]);
+  // removed and added again: the name it replaces is only in the kept book
+  await one.stores.book.removed(A);
+  one.clock.advance(100);
+  await one.sync.run();
+  assert.equal(await one.stores.devices.get(id) ?? null, null);
+  await one.stores.devices.add({ node: A, key: A, region: '', name: 'Hill' });
+  await one.stores.book.added(A);
+  one.clock.advance(100);
+  await one.sync.run();
+  assert.equal((await one.stores.devices.get(id)).name, 'Hill');
+  assert.deepEqual((await retainedBook(broker)).doc.nodes[A].f.name, ['Hill', T0 + 18002]);
+});
+
+test('a change made while the book is published is kept and waits for the next write', async () => {
+  for (const act of ['remove', 'rename']) {
+    const broker = createFakeBroker();
+    const clock = clockAt(T0);
+    const stores = openStores(memoryDb(), OWNER, { now: clock.now });
+    let during = null;                 // what the owner does while the server takes the book
+    const slow = (opts, use) => withBook(opts, (b) => use({ ...b, write: async (body) => { const r = await b.write(body); await during?.(); return r; } }));
+    const sync = createBookSync({ stores, ring: { handle: () => owner, hold: () => () => {} }, config: () => config,
+      connect: connectVia(broker), clock, waitSecs: 0.3, withBook: slow });
+    await stores.devices.add({ node: A, key: A, region: '', name: 'Meadow' });
+    await sync.start();                // written, and from here on it is told of changes
+    await stores.devices.update(A.slice(0, 8), { ver: 'v1' });
+    clock.advance(100);
+    during = act === 'remove' ? () => stores.book.removed(A) : () => stores.devices.update(A.slice(0, 8), { name: 'Hill' });
+    assert.equal((await sync.run()).state, 'written');
+    during = null;
+    assert.equal((await stores.book.state()).dirty, true, act);
+    clock.advance(100);
+    assert.equal((await sync.run()).state, 'written');
+    assert.equal((await stores.book.state()).dirty, false, act);
+    const entry = (await retainedBook(broker)).doc.nodes[A];
+    if (act === 'remove') assert.equal(B.listed(entry), false);
+    else assert.equal(entry.f.name[0], 'Hill');
+    sync.stop();
+  }
+});
+
+test('two changes of the kept book at the same moment both stay', async () => {
+  const { stores } = browser(createFakeBroker());
+  await Promise.all([stores.book.added(A, T0), stores.book.removed(R, T0)]);
+  const { nodes } = (await stores.book.state()).doc;
+  assert.deepEqual([nodes[A].added, nodes[R].removed], [T0, T0]);
+  await assert.rejects(stores.book.added('short'), /64 hex/);
+  await stores.book.added(R, T0 + 5);              // a refused change does not stop the next
+  assert.equal((await stores.book.state()).doc.nodes[R].added, T0 + 5);
+});
+
+test('a book cut to size is written once, and one that cannot be cut is not written', async () => {
+  const random = () => [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  const fill = (n, removedFrom) => Object.fromEntries(Array.from({ length: n }, (_, i) => [random(),
+    { added: 1, removed: i < removedFrom ? null : 1000 + i, f: {} }]));
+  const broker = createFakeBroker();
+  const one = browser(broker);
+  // removed ones only beside the listed: the oldest are left out, so the server's copy differs from ours for good
+  await one.stores.book.update((s) => ({ ...s, doc: { ...s.doc, nodes: fill(240, 120) } }));
+  assert.equal((await one.sync.run()).state, 'written');
+  assert.ok(Object.keys((await retainedBook(broker)).doc.nodes).length < 240);
+  for (const s of [100, 1000, 100000]) {
+    one.clock.advance(s);
+    assert.equal((await one.sync.run()).state, 'unchanged');
+  }
+  const two = browser(createFakeBroker());
+  await two.stores.book.update((s) => ({ ...s, dirty: true, doc: { ...s.doc, nodes: fill(300, 300) } }));
+  assert.equal((await two.sync.run()).state, 'too-big');
+  assert.equal((await two.stores.book.state()).dirty, true, 'the change still waits');
 });
 
 test('the minute between writes at its limits', async () => {

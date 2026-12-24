@@ -175,6 +175,7 @@ export function createBookSync({
   let timer = null;
   let off = null;           // unsubscribe from the stores' changes while started
   let queue = Promise.resolve();
+  let changes = 0;          // the owner's changes since the start: a sync tells those made while it published
   const listeners = new Set();
   const secs = () => Math.floor(clock.now() / 1000);
 
@@ -195,38 +196,46 @@ export function createBookSync({
     const release = ring.hold();
     try {
       return await withBook({ config: config(), handle, connect, waitSecs }, async (b) => {
-        const state = await stores.book.state();
         const got = await b.read();
         const remote = got ? got.doc : null;
+        const seen = changes;
         const local = await bookLocal(stores);
         const merged = remote ? merge(local, remote) : local;
         const took = await bookTake(stores, merged);
         const now = secs();
-        const fresh = await stores.book.state();           // an add or removal made meanwhile is kept
-        const next = { ...fresh, doc: merge(fresh.doc, merged), lastSync: now,
-          lastCounter: Math.max(fresh.lastCounter || 0, got ? got.counter : 0) };
-        const need = (remote ? !same(merged, remote) : Object.keys(merged.nodes).length > 0)
+        const before = await stores.book.state();
+        let lastCounter = Math.max(before.lastCounter || 0, got ? got.counter : 0);
+        let lastWrite = before.lastWrite || 0;
+        let out = null;
+        let differs = true;
+        try {                                               // what was written is cut to size: ours is cut the same way to compare
+          out = await prune({ ...merged, at: now, by });
+          differs = remote ? !same(await prune({ ...merged, at: remote.at, by: remote.by }), remote) : Object.keys(merged.nodes).length > 0;
+        } catch (e) {
+          if (!(e instanceof TooBig)) throw e;
+          out = null;
+        }
+        const need = differs
           || (remote !== null && now - (Number(remote.at) || 0) > REWRITE_AFTER_DAYS * 86400);
         let result = 'unchanged';
-        const since = now - (next.lastWrite || 0);          // below 0: the clock was ahead at the last write
+        const since = now - lastWrite;                      // below 0: the clock was ahead at the last write
         if (need && since >= 0 && since < MIN_WRITE_GAP_SECS) {
           result = 'waiting';
-          next.dirty = true;
+        } else if (!out) {
+          result = 'too-big';
         } else if (need) {
-          let out = null;
-          try { out = await prune({ ...merged, at: now, by }); } catch (e) {
-            if (!(e instanceof TooBig)) throw e;
-            result = 'too-big';
-          }
-          if (out) {
-            const counter = Math.max(now, (next.lastCounter || 0) + 1);
-            await b.write(await sealBook(handle, out, counter));
-            Object.assign(next, { lastCounter: counter, lastWrite: now, dirty: false });
-            result = 'written';
-          }
-        } else next.dirty = false;
-        await stores.book.save(next);
-        if (result === 'waiting') schedule((next.lastWrite + MIN_WRITE_GAP_SECS - now) * 1000);
+          lastCounter = Math.max(now, lastCounter + 1);
+          await b.write(await sealBook(handle, out, lastCounter));
+          lastWrite = now;
+          result = 'written';
+        }
+        // What the owner did while it was published is kept, here or in another tab, and waits for the next write.
+        await stores.book.update((state) => {
+          const doc = merge(state.doc, merged);
+          const dirty = result === 'too-big' ? state.dirty : result === 'waiting' || seen !== changes || !same(doc, merged);
+          return { ...state, doc, lastSync: now, lastCounter, lastWrite, dirty };
+        });
+        if (result === 'waiting') schedule((lastWrite + MIN_WRITE_GAP_SECS - now) * 1000);
         const entries = Object.values(merged.nodes);
         return { state: result, nodes: entries.filter(listed).length, removed: entries.filter((e) => !listed(e)).length, took };
       });
@@ -246,8 +255,8 @@ export function createBookSync({
   }
 
   async function changed() {
-    const state = await stores.book.state();
-    if (!state.dirty) await stores.book.save({ ...state, dirty: true });
+    changes += 1;
+    await stores.book.update((state) => ({ ...state, dirty: true }));
     schedule(writeDelayMs);
   }
 
@@ -280,8 +289,7 @@ export function createBookSync({
         await withBook({ config: config(), handle, connect, waitSecs }, (b) => b.write(''));
       } finally { release(); }
       await stores.book.setEnabled(false);
-      const state = await stores.book.state();
-      await stores.book.save({ ...state, dirty: false, lastSync: 0, lastWrite: 0 });
+      await stores.book.update((state) => ({ ...state, dirty: false, lastSync: 0, lastWrite: 0 }));
       return tell({ state: 'off', nodes: null, removed: null, took: 0 });
     },
     async turnOn() {

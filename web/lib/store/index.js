@@ -103,6 +103,15 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
     return { ...record, owner: me, created: existing?.created || record.created || at, updated: at };
   };
 
+  // The time for a new value of a book field: later than the one it replaces, here or in the kept
+  // book, also when that was stamped by a clock that was ahead. The larger time wins a merge, so the
+  // change would be undone.
+  const bookStamp = async (key, field, mine = 0) => {
+    const { doc } = await book.state();
+    const kept = Number(doc.nodes[String(key || '').toUpperCase()]?.f?.[field]?.[1]) || 0;
+    return Math.max(secs(), Math.max(Number(mine) || 0, kept) + 1);
+  };
+
   // -- devices -------------------------------------------------------------------------------
 
   const devices = Object.freeze({
@@ -130,7 +139,7 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
       const record = stamp({
         id, node: id, key: whole, name: clean, region: r, notes: String(notes || '').trim(), ver: null,
         lastSent: null, lastHeard: null, lastResult: null, reads: {}, fleet: null, observerId: null,
-        bookAt: bookAt || (clean ? { name: secs() } : {}),
+        bookAt: bookAt || (clean ? { name: await bookStamp(whole, 'name') } : {}),
       });
       await db.put('devices', record);
       if (!bookAt && whole) bookChanged();
@@ -157,7 +166,7 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
       const at = { ...(existing.bookAt || {}) };
       for (const f of BOOK_FIELDS) {
         if (!(f in changes) || same(next[f], existing[f])) continue;
-        at[f] = fromBook?.[f] ?? secs();
+        at[f] = fromBook?.[f] ?? await bookStamp(existing.key, f, at[f]);
         carried = true;
       }
       if (carried) next.bookAt = at;
@@ -431,29 +440,42 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
     state.doc.nodes[k] ||= { added: null, removed: null, f: {} };
     return state.doc.nodes[k];
   };
+  let bookTurn = Promise.resolve();
   const book = Object.freeze({
     async state() {
       const kept = (await meta.get(BOOK_STATE)) || {};
       return { lastCounter: 0, lastSync: 0, lastWrite: 0, dirty: false, ...kept, doc: kept.doc || emptyBook() };
     },
     save: (state) => meta.set(BOOK_STATE, state),
+    // Read, change and save as one step: two at the same time would undo one another.
+    update(change) {
+      const next = bookTurn.then(async () => {
+        const state = change(await book.state());
+        await book.save(state);
+        return state;
+      });
+      bookTurn = next.catch(() => {});
+      return next;
+    },
     async enabled() { return (await meta.get('book.enabled')) !== false; },
     setEnabled: (on) => meta.set('book.enabled', Boolean(on)),
     // The owner added the node with this whole key (by key, or adopting a found node): listed again
     // even after a removal. In the same second as a removal, the later act wins (added = removed + 1).
     async added(key, t = secs()) {
-      const state = await book.state();
-      const e = entryOf(state, key);
-      e.added = Math.max(e.added || 0, t, (e.removed || 0) + 1);
-      await book.save(state);
+      await book.update((state) => {
+        const e = entryOf(state, key);
+        e.added = Math.max(e.added || 0, t, (e.removed || 0) + 1);
+        return state;
+      });
       bookChanged();
     },
     // The owner removed it: it stays out, heard again or not, until the owner adds it back.
     async removed(key, t = secs()) {
-      const state = await book.state();
-      const e = entryOf(state, key);
-      e.removed = Math.max(e.removed || 0, t, (e.added || 0) + 1);
-      await book.save(state);
+      await book.update((state) => {
+        const e = entryOf(state, key);
+        e.removed = Math.max(e.removed || 0, t, (e.added || 0) + 1);
+        return state;
+      });
       bookChanged();
     },
     // The ids (8 hex) of the nodes the owner removed: discovery and adopt leave them out.
