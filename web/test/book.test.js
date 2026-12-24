@@ -277,6 +277,14 @@ test('a removal the server has not heard of is not cut away', async () => {
   const told = Object.values((await B.prune(mine, listing)).nodes).filter((e) => !B.listed(e)).map((e) => e.removed);
   assert.ok(told.length > 0);
   assert.equal(Math.min(...told), 1000 + 280 - told.length);
+  // no room for even one of them: nothing is written, else the other program puts all back for ever
+  const all = Object.entries(nodes);
+  let n = all.length;
+  const upTo = (count) => Object.fromEntries(all.slice(0, count).map(([k, e]) => [k, { ...e, removed: null }]));
+  while (!await B.fits({ ...mine, nodes: upTo(n) })) n -= 1;
+  const crowded = { ...mine, nodes: { ...Object.fromEntries(all), ...upTo(n) } };
+  await assert.rejects(B.prune(crowded, listing), B.TooBig);
+  assert.ok(Object.values((await B.prune(crowded, null)).nodes).every((e) => B.listed(e))); // nobody lists them: cut
 });
 
 test('a text without its last quote is looked through once, and a byte order mark is refused', async () => {
