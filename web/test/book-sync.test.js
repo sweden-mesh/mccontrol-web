@@ -304,9 +304,10 @@ test('a change made while the book is published is kept and waits for the next w
   }
 });
 
-test('two changes of the kept book at the same moment both stay', async () => {
-  const { stores } = browser(createFakeBroker());
-  await Promise.all([stores.book.added(A, T0), stores.book.removed(R, T0)]);
+test('two changes of the kept book at the same moment both stay, in two tabs too', async () => {
+  const { stores, db } = browser(createFakeBroker());
+  const tab = openStores(db, OWNER, { now: () => T0 * 1000 });
+  await Promise.all([stores.book.added(A, T0), tab.book.removed(R, T0)]);
   const { nodes } = (await stores.book.state()).doc;
   assert.deepEqual([nodes[A].added, nodes[R].removed], [T0, T0]);
   await assert.rejects(stores.book.added('short'), /64 hex/);

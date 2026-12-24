@@ -31,6 +31,13 @@ export function memoryDb() {
   return Object.freeze({
     async get(store, owner, id) { checkStore(store); return clone(rows.get(store).get(k(owner, id))); },
     async put(store, record) { checkStore(store); checkRecord(record); rows.get(store).set(k(record.owner, record.id), clone(record)); },
+    async change(store, owner, id, act) {
+      checkStore(store);
+      const next = act(clone(rows.get(store).get(k(owner, id))));
+      checkRecord(next);
+      rows.get(store).set(k(next.owner, next.id), clone(next));
+      return next;
+    },
     async remove(store, owner, id) { checkStore(store); rows.get(store).delete(k(owner, id)); },
     async list(store, owner) {
       checkStore(store);
@@ -86,6 +93,31 @@ export function indexedDb(idb, name = DB_NAME, Range = globalThis.IDBKeyRange) {
   return Object.freeze({
     get: (store, owner, id) => run(store, 'readonly', (s) => s.get([owner, id])),
     put: (store, record) => { checkRecord(record); return run(store, 'readwrite', (s) => s.put(record)).then(() => undefined); },
+    // Read, change (`act`, not async) and write in one transaction: the browser lets no other tab in between.
+    change: async (store, owner, id, act) => {
+      checkStore(store);
+      const tx = (await db()).transaction(store, 'readwrite');
+      const s = tx.objectStore(store);
+      let next;
+      let refused = null;
+      s.get([owner, id]).onsuccess = (e) => {
+        try {
+          next = act(e.target.result);
+          checkRecord(next);
+          s.put(next);
+        } catch (error) {
+          refused = error;
+          tx.abort();
+        }
+      };
+      await new Promise((resolve, reject) => {
+        const fail = () => reject(refused || tx.error || new Error('The browser refused to store the change.'));
+        tx.oncomplete = resolve;
+        tx.onerror = fail;
+        tx.onabort = fail;
+      });
+      return next;
+    },
     remove: (store, owner, id) => run(store, 'readwrite', (s) => s.delete([owner, id])).then(() => undefined),
     list: (store, owner) => run(store, 'readonly', (s) => s.index('owner').getAll(owner)),
     putAll: (store, records) => {

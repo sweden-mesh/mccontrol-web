@@ -440,22 +440,18 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
     state.doc.nodes[k] ||= { added: null, removed: null, f: {} };
     return state.doc.nodes[k];
   };
-  let bookTurn = Promise.resolve();
+  const bookState = (kept) => ({ lastCounter: 0, lastSync: 0, lastWrite: 0, dirty: false, ...kept, doc: kept?.doc || emptyBook() });
   const book = Object.freeze({
     async state() {
-      const kept = (await meta.get(BOOK_STATE)) || {};
-      return { lastCounter: 0, lastSync: 0, lastWrite: 0, dirty: false, ...kept, doc: kept.doc || emptyBook() };
+      return bookState(await meta.get(BOOK_STATE));
     },
     save: (state) => meta.set(BOOK_STATE, state),
-    // Read, change and save as one step: two at the same time would undo one another.
-    update(change) {
-      const next = bookTurn.then(async () => {
-        const state = change(await book.state());
-        await book.save(state);
-        return state;
-      });
-      bookTurn = next.catch(() => {});
-      return next;
+    // Read, change (`change` is not async) and save as one step, so that nothing done at the same
+    // time, here or in another tab, is lost.
+    async update(change) {
+      const record = await db.change('meta', me, BOOK_STATE, (existing) => stamp(
+        { id: BOOK_STATE, value: change(bookState(existing?.value)) }, existing));
+      return record.value;
     },
     async enabled() { return (await meta.get('book.enabled')) !== false; },
     setEnabled: (on) => meta.set('book.enabled', Boolean(on)),
