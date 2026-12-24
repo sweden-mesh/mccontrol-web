@@ -248,6 +248,19 @@ test('a clock that was ahead at the last write does not hold the next one', asyn
   assert.equal((await retainedBook(broker)).counter, T0 + 7201);
 });
 
+test('the minute between writes at its limits', async () => {
+  // -1: the clock was ahead at the last write, so it holds nothing; 0 and 59 are inside the minute; at 60 it is over
+  for (const [since, state] of [[-1, 'written'], [0, 'waiting'], [59, 'waiting'], [60, 'written']]) {
+    const broker = createFakeBroker();
+    const one = browser(broker);
+    await one.stores.devices.add({ node: A, key: A, region: '', name: 'Meadow' });
+    assert.equal((await one.sync.run()).state, 'written');
+    await one.stores.devices.add({ node: R, key: R, region: '', name: 'Hill' });
+    one.clock.advance(since);
+    assert.equal((await one.sync.run()).state, state, `${since} s after the last write`);
+  }
+});
+
 test('a command server that keeps no book: nothing is written', async () => {
   const broker = createFakeBroker({ grant: (t, qos) => (t.startsWith('mcc/book/') ? 0x80 : qos) });
   const one = browser(broker);
