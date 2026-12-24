@@ -17,7 +17,7 @@
 //
 // `ring` is { handle(), hold() } as the jobs have it; `config()` the command server's settings.
 import {
-  MIN_WRITE_GAP_SECS, REWRITE_AFTER_DAYS, TooBig, differs, empty, listed, merge, newer, prune, same, sealBook, stamped,
+  MIN_WRITE_GAP_SECS, REWRITE_AFTER_DAYS, TooBig, clean, differs, empty, listed, merge, newer, prune, same, sealBook, stamped,
 } from '../protocol/book.js';
 import { withBook as realWithBook } from '../protocol/plane.js';
 import { BOOK_FIELDS } from '../store/index.js';
@@ -81,7 +81,7 @@ export async function bookLocal(stores) {
     if (!KEY.test(key)) continue;
     local.nodes[key] = { added: key in kept.nodes ? null : epoch(d.created) || null, removed: null, f: deviceFields(d, keys) };
   }
-  return merge(kept, local);
+  return clean(merge(kept, local)); // a name cut inside an emoji is not written, here as in the server's
 }
 
 const wins = (remote, local) => newer(remote, local) === remote && JSON.stringify(remote) !== JSON.stringify(local);
@@ -207,13 +207,11 @@ export function createBookSync({
         let lastCounter = Math.max(before.lastCounter || 0, got ? got.counter : 0);
         let lastWrite = before.lastWrite || 0;
         let out = null;
-        let write = true;
+        const write = remote ? await differs(merged, remote) : Object.keys(merged.nodes).length > 0;
         try {
-          out = await prune({ ...merged, at: now, by });
-          write = remote ? await differs(merged, remote) : Object.keys(merged.nodes).length > 0;
+          out = await prune({ ...merged, at: now, by }, remote);
         } catch (e) {
           if (!(e instanceof TooBig)) throw e;
-          out = null;
         }
         const need = write
           || (remote !== null && now - (Number(remote.at) || 0) > REWRITE_AFTER_DAYS * 86400);
@@ -221,7 +219,7 @@ export function createBookSync({
         const since = now - lastWrite;                      // below 0: the clock was ahead at the last write
         if (need && since >= 0 && since < MIN_WRITE_GAP_SECS) {
           result = 'waiting';
-        } else if (!out) {
+        } else if (need && !out) {
           result = 'too-big';
         } else if (need) {
           lastCounter = Math.max(now, lastCounter + 1);

@@ -201,7 +201,7 @@ export async function openBook(handle, idHex, payload, { lastCounter = null } = 
   if (lastCounter != null && counter < lastCounter) throw new Refused('old-counter');
   let doc;
   try {
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(await inflate(body));
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await inflate(body));
     if (tooDeep(text)) throw new Error('too deep');
     doc = JSON.parse(text);
   } catch {
@@ -232,7 +232,7 @@ const MAX_DEPTH = 32;
 function tooDeep(text) {
   let depth = 0;
   let deepest = 0;
-  for (const c of text.replace(/"[^"\\]*(?:\\[^][^"\\]*)*"/g, '')) {
+  for (const c of text.replace(/"[^"\\]*(?:\\[^][^"\\]*)*(?:"|\\?$)/g, '')) {
     if (c === '[' || c === '{') depth += 1;
     else if (c === ']' || c === '}') depth -= 1;
     if (depth > deepest) deepest = depth;
@@ -340,17 +340,20 @@ export async function differs(mine, server) {
 }
 
 // A copy that fits: first without the fields of removed nodes, then without the oldest removal
-// entries. TooBig when even that does not fit; the caller then writes nothing and says so.
-export async function prune(doc) {
+// entries. A removal of a node that `server` still lists stays: without it the program that lists the
+// node would write it back for ever. TooBig when that does not fit; the caller then writes nothing and
+// says so.
+export async function prune(doc, server = null) {
   if (await fits(doc)) return doc;
   const out = JSON.parse(canonicalString(doc));
   const gone = Object.keys(out.nodes).filter((key) => !listed(out.nodes[key]));
   for (const key of gone) delete out.nodes[key].f;
   if (await fits(out)) return out;
-  gone.sort((x, y) => ((out.nodes[x].removed || 0) - (out.nodes[y].removed || 0)) || byCodePoint(x, y));
-  for (const key of gone) {
+  const old = gone.filter((key) => !(server && Object.hasOwn(server.nodes, key) && listed(server.nodes[key])));
+  old.sort((x, y) => ((out.nodes[x].removed || 0) - (out.nodes[y].removed || 0)) || byCodePoint(x, y));
+  for (const key of old) {
     delete out.nodes[key];
     if (await fits(out)) return out;
   }
-  throw new TooBig('the book is too big even without the removed nodes');
+  throw new TooBig('the book is too big even without the old removals');
 }

@@ -260,6 +260,34 @@ test('a list cut to size elsewhere by another program is not written again', asy
   assert.equal(await B.differs(mine, { ...server, nodes: { ...shorter, [live]: { added: 1, f: { name: ['Old', 1] } } } }), true);
 });
 
+test('a removal the server has not heard of is not cut away', async () => {
+  // the oldest goes first, but not while the server still lists that node: the program that lists it
+  // would never hear of the removal, and the two would write over each other for ever
+  const key = () => toHex(globalThis.crypto.getRandomValues(new Uint8Array(32)), true);
+  const nodes = Object.fromEntries(Array.from({ length: 280 }, (_, i) => [key(), { added: 1, removed: i < 120 ? null : 1000 + i, f: {} }]));
+  const mine = { v: 1, at: 5, by: 'web', nodes };
+  const [oldest, other] = Object.keys(nodes).filter((k) => !B.listed(nodes[k]));
+  const server = { v: 1, at: 9, by: 'cli', nodes: { [oldest]: { added: 1, f: {} }, [other]: { added: 1, removed: 2 } } };
+  assert.ok(!(oldest in (await B.prune(mine)).nodes));
+  const out = await B.prune(mine, server);
+  assert.ok(await B.fits(out));
+  assert.ok(oldest in out.nodes && !(other in out.nodes));
+  // when not even that removal fits, nothing is written, and the owner is told
+  const full = Object.fromEntries(Object.entries(nodes).map(([k, e]) => [k, k === oldest ? e : { ...e, removed: null }]));
+  await assert.rejects(B.prune({ ...mine, nodes: full }, server), B.TooBig);
+});
+
+test('a text without its last quote is looked through once, and a byte order mark is refused', async () => {
+  // looked for again from every quote, this took a minute; the time is the test's own
+  const began = performance.now();
+  for (const end of ['', '\\']) {
+    const text = `"${'\\"'.repeat(400000)}${end}`;
+    assert.equal(await refusal(B.openBook(owner, ID, sealPlain(plainOf(await B.deflate(utf8(text)))))), 'bad-body');
+  }
+  assert.ok(performance.now() - began < 5000);
+  assert.equal(await refusal(B.openBook(owner, ID, sealPlain(plainOf(await B.deflate(utf8('\ufeff{"nodes":{}}')))))), 'bad-body');
+});
+
 test('a list that fits is compared whole', async () => {
   const mine = { v: 1, at: 5, by: 'web', nodes: { ['A'.repeat(64)]: { added: 1, removed: 2 } } };
   assert.equal(await B.differs(mine, { ...mine, at: 9, by: 'cli' }), false);

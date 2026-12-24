@@ -4,6 +4,8 @@
 // book under the new key's ID, and every read and write is on the exact mcc/book/<ID>.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { Duplex } from 'node:stream';
+import { createDeflateRaw } from 'node:zlib';
 import { memoryDb } from '../lib/store/db.js';
 import { copyStores, openStores } from '../lib/store/index.js';
 import { createBookSync, bookLocal } from '../lib/book/sync.js';
@@ -333,6 +335,50 @@ test('a book cut to size is written once, and one that cannot be cut is not writ
   await two.stores.book.update((s) => ({ ...s, dirty: true, doc: { ...s.doc, nodes: fill(300, 300) } }));
   assert.equal((await two.sync.run()).state, 'too-big');
   assert.equal((await two.stores.book.state()).dirty, true, 'the change still waits');
+});
+
+test('two browsers agree on a removal that would be cut away', async () => {
+  // one removed the node long ago; the other was away since, and still lists it
+  const random = () => [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  const nodes = Object.fromEntries(Array.from({ length: 280 }, (_, i) => [random(), { added: 1, removed: i < 120 ? null : 1000 + i, f: {} }]));
+  const oldest = Object.keys(nodes)[120];
+  const behind = Object.fromEntries(Object.entries(nodes).filter(([k, e]) => !e.removed || k === oldest).map(([k, e]) => [k, { ...e, removed: null }]));
+  const broker = createFakeBroker();
+  const both = [browser(broker), browser(broker)];
+  for (const [i, n] of [nodes, behind].entries()) await both[i].stores.book.update((s) => ({ ...s, doc: { ...s.doc, nodes: n } }));
+  const said = [];
+  for (let round = 0; round < 5; round += 1) {
+    for (const b of both) {
+      for (const c of both) c.clock.advance(100);
+      said.push((await b.sync.run()).state);
+    }
+  }
+  assert.deepEqual(said.slice(4), Array(6).fill('unchanged'), said.join());
+  assert.ok((await both[1].stores.book.state()).doc.nodes[oldest].removed);
+});
+
+test('a name cut inside an emoji is not written again at every sync', async () => {
+  const one = browser(createFakeBroker());
+  await one.stores.devices.add({ node: A, key: A, region: '', name: 'Meadow \ud83d' });
+  assert.equal((await one.sync.run()).state, 'written');
+  one.clock.advance(100);
+  assert.equal((await one.sync.run()).state, 'unchanged');
+});
+
+test('a list too big to write here is not mentioned while the server holds the same', async (t) => {
+  const one = browser(createFakeBroker());
+  const nodes = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [i.toString(16).toUpperCase().padStart(64, '0'), { added: 1, removed: null, f: {} }]));
+  await one.stores.book.update((s) => ({ ...s, doc: { ...s.doc, nodes } }));
+  assert.equal((await one.sync.run()).state, 'written');
+  // each program's DEFLATE gives its own size: from here on this one does not make anything smaller
+  const real = globalThis.CompressionStream;
+  t.after(() => { globalThis.CompressionStream = real; });
+  globalThis.CompressionStream = class { constructor() { Object.assign(this, Duplex.toWeb(createDeflateRaw({ level: 0 }))); } };
+  one.clock.advance(100);
+  assert.equal((await one.sync.run()).state, 'unchanged');
+  await one.stores.devices.add({ node: A, key: A, region: '', name: 'Meadow' });
+  one.clock.advance(100);
+  assert.equal((await one.sync.run()).state, 'too-big');
 });
 
 test('the minute between writes at its limits', async () => {
