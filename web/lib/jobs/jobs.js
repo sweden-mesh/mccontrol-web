@@ -42,7 +42,7 @@ import { fromHex, toHex } from '../bytes.js';
 import { actSpacing, areaOf, oldRegion, scheme, shuffled, speaksMcc3 } from './scheme.js';
 import { commandTopic } from '../protocol/topics.js';
 import { codeName } from '../protocol/results.js';
-import { atMoment, blocker, fillSteps, JobError, meshBlocker } from './checks.js';
+import { atMoment, blocker, clockNow, fillSteps, JobError, meshBlocker } from './checks.js';
 import { MESH_AFTER_MINS, chooseRoad, mqttHeardAt } from './road.js';
 import { MESH_WAIT_SECS, meshAnswer, meshBody, sendOverMesh as realMeshSend } from '../mesh/send.js';
 import {
@@ -590,9 +590,7 @@ export function createJobs({
   // was not sent to; `result` null with sent true is silence.
   async function send({ command, nodes, group, area, road = 'mqtt', relay = null, onProgress, signal } = {}) {
     let text = String(command || '').split(/\s+/).filter(Boolean).join(' ');
-    // `time now`: this computer's clock, for a node whose own fell behind (lou-20, the mesh road).
-    if (text.toLowerCase() === 'time now') text = `time ${Math.floor(Date.now() / 1000)}`;
-    text = atMoment(text);   // lou-23: `at +2h ...` as the node reads it, before the deny list
+    text = atMoment(clockNow(text));   // lou-23: `at +2h ...` as the node reads it, before the deny list
     const target = await targets({ nodes, group, area });
     vet([text], target, road);
     const batch = batchId();
@@ -654,7 +652,7 @@ export function createJobs({
           onStep?.({ step: i, steps: filled.length, command, node: device.node, name: label(device) });
           let one;
           try {
-            one = await sendOne(handle, device, command, { batch, keys, signal, onProgress });
+            one = await sendOne(handle, device, clockNow(command), { batch, keys, signal, onProgress });
           } catch (e) {
             run.stoppedAt = i;
             run.reason = { code: 'broker', vars: { detail: e.message } };

@@ -53,7 +53,7 @@ export function meshBlocker(rules, text, device) {
 // county, one sealed command each: there is no broadcast) by `road` ('mqtt', 'mesh', 'relay' or
 // 'auto'), or null. An area act refuses a command that transmits, the mesh road and a relay.
 export function blocker(rules, { command, device = null, area = null, road = 'mqtt' }) {
-  const text = squash(command);
+  const text = clockNow(squash(command));
   if (!text) return { code: 'empty', vars: {} };
   if (area && road === 'mesh') return { code: 'meshBroadcast', vars: {} };
   if (area && road === 'relay') return { code: 'relayOne', vars: {} };
@@ -86,11 +86,12 @@ export function blocker(rules, { command, device = null, area = null, road = 'mq
 // it would take now ({ road, why } from road.js, with what the device itself remembers).
 export function preflight(rules, { command, device = null, area = null, road = 'mqtt', meshAfterMins = MESH_AFTER_MINS, now = Date.now() }) {
   const text = squash(command);
+  const judged = clockNow(text);
   const block = blocker(rules, { command: text, device, area, road });
   const known = Boolean(device?.ver);
   let choice = null;
   if (!area && device && text) {
-    try { choice = chooseRoad(rules, { device, command: text, via: road, meshAfterMins, now }); } catch { choice = null; }
+    try { choice = chooseRoad(rules, { device, command: judged, via: road, meshAfterMins, now }); } catch { choice = null; }
   }
   const onMesh = choice?.road === 'mesh' || choice?.road === 'relay';
   return Object.freeze({
@@ -98,9 +99,9 @@ export function preflight(rules, { command, device = null, area = null, road = '
     block,
     caution: text ? rules.caution(text) : null,
     incomplete: text ? rules.missingValue(text) : null,
-    admits: known && text && !onMesh ? rules.admits(device.ver, text) : null,
-    lacks: known && text && !onMesh ? rules.lacks(device.ver, text) : null,
-    needs: text ? rules.needs(text) : null,
+    admits: known && text && !onMesh ? rules.admits(device.ver, judged) : null,
+    lacks: known && text && !onMesh ? rules.lacks(device.ver, judged) : null,
+    needs: text ? rules.needs(judged) : null,
     v2: Boolean(!area && !onMesh && device?.key && rules.speaksV2(device.ver) && scheme(rules, device) === 'old'),
     mcc3: Boolean(!area && device && scheme(rules, device) === 'mcc3'),
     read: text ? rules.isRead(text) : false,
@@ -113,6 +114,13 @@ export function fillSteps(steps, arg) {
   const value = String(arg || '').trim();
   if (steps.some((s) => s.includes('{arg}')) && !value) throw new JobError('needsArg', {}, 'this set needs a value for {arg}');
   return steps.map((s) => s.replaceAll('{arg}', value));
+}
+
+// `time now` as the node reads it, `time <epoch>`: this computer's clock, for a node whose own is
+// behind (lou-20, the mesh road) or ahead (lou-21, either road). Anything else unchanged. Every
+// check judges this form, and it is made again when a step goes out (actions.clock_now).
+export function clockNow(command, now = Math.floor(Date.now() / 1000)) {
+  return squash(command).toLowerCase() === 'time now' ? `time ${now}` : command;
 }
 
 // `at +<n>m|h|d <command>` or `at <YYYY-MM-DD> <HH:MM> <command>` (this computer's local time) as

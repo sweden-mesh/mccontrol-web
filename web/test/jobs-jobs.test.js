@@ -58,6 +58,11 @@ test('checks: deny list, broadcast rules, ASCII before lou-17, and what the firm
   assert.equal(preflight(rules, { command: 'ota update', device: { region: 'JKG', ver: LOU19 } }).admits, true);
   assert.equal(preflight(rules, { command: 'ota update', device: { region: 'JKG', ver: LOU18 } }).admits, false);
   assert.equal(preflight(rules, { command: 'ota update', device: { region: 'JKG', ver: LOU18 } }).needs, 'lou-19');
+  // the send screen: `time now` is judged as `time <epoch>`, and still shown as it was typed (W-77)
+  const LOU21 = 'esp32s3-v1.18.0-lou-21-arrc-observer-1a2b3c4d';
+  const clock = (ver) => preflight(rules, { command: 'time now', device: { region: 'JKG', key: 'A'.repeat(64), ver } });
+  assert.deepEqual([clock(LOU21).command, clock(LOU21).block, clock(LOU21).admits, clock(LOU21).needs], ['time now', null, true, 'lou-21']);
+  assert.equal(clock(LOU19).admits, false);
   assert.equal(blocker(rules, { command: 'set name Väster', device: { region: 'JKG', ver: AR10 } }).code, 'oldAscii');
   assert.equal(blocker(rules, { command: 'set name Väster', device: { region: 'JKG', ver: 'v1.18.0-lou-17-arrc-observer-1' } }), null);
   assert.equal(blocker(rules, { command: 'ver', device: { region: 'JKG' } }), null);
@@ -179,6 +184,15 @@ test('a set stops at the first refusal; the steps after are not sent', async () 
   assert.equal(out.runs[0].stoppedAt, 2);
   assert.deepEqual(transport.calls.map((c) => c.command), ['region put se-jkp *', 'region allowf se-jkp', 'region save']);
   await assert.rejects(jobs.runSet({ steps: ['region put {arg} *'], nodes: ['AAAA0001'] }), (e) => e.code === 'needsArg');
+  // W-77: the check judged the words `time now`, which no node admits, and refused the whole set.
+  const from = Math.floor(Date.now() / 1000);
+  const clock = await jobs.runSet({ steps: ['time now'], nodes: ['AAAA0001'] });
+  assert.equal(clock.runs[0].reason, null);
+  const secs = Number(/^time ([0-9]{10})$/.exec(clock.runs[0].outcomes[0].event.command)[1]);
+  assert.ok(secs >= from && secs <= Date.now() / 1000, `${secs}`);
+  await assert.rejects(jobs.runSet({ steps: ['time then'], nodes: ['AAAA0001'] }), (e) => e.code === 'denied');
+  const one = await jobs.send({ command: ' Time  now', nodes: ['AAAA0001'] });
+  assert.match(one.outcomes[0].event.command, /^time [0-9]{10}$/, 'one command by itself goes the same way');
 });
 
 test('discover marks known nodes, learns whole keys, reads names; adopt avoids a taken name', async () => {
