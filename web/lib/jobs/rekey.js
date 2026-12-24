@@ -78,23 +78,28 @@ export function start({ inUse, next, now }) {
   return Object.freeze({ v: 1, from, next: to, started: now, nodes: Object.freeze({}) });
 }
 
+// May this node be on the new key without our knowing? One that took an offer was sent the proof as
+// well. `unproved` marks a failed node that was not; a round from before 0.1.1 has no such mark, and
+// there a failed node may be either.
+const mayHave = (e) => Boolean(e && (e.state === STATES.sent || (e.state === STATES.failed && !e.unproved)));
+
 // One node as the round sees it now. `left`: milliseconds the offered key still waits on the node
 // (state sent only); `expired`: those 60 minutes are over. The state is still sent: a proof followed
 // the offer, and when only its answer was lost the node took the new key and has it for good. A node
 // that is silent to both keys is on one of them, whatever the clock says.
 export function view(round, rules, device, now) {
-  const why = whyNot(rules, device);
-  if (why) return { state: STATES.cannot, why, left: null, expired: false, note: null };
   const e = round?.nodes?.[device.node] || null;
+  // What a node was sent weighs more than what its kept version says now.
+  const why = e?.state === STATES.proved || mayHave(e) ? null : whyNot(rules, device);
+  if (why) return { state: STATES.cannot, why, left: null, expired: false, note: null };
   const out = { state: STATES.waiting, why: null, left: null, expired: false, note: e?.note ?? null };
   if (!e) return out;
   if (e.state === STATES.proved) return { ...out, state: STATES.proved };
-  if (e.state === STATES.failed) return { ...out, state: STATES.failed };
-  if (e.state === STATES.sent) {
-    const left = e.at + WINDOW_MS - now;
+  if (mayHave(e)) {
+    const left = e.state === STATES.sent ? e.at + WINDOW_MS - now : 0;
     return { ...out, state: STATES.sent, left: Math.max(0, left), expired: left <= 0 };
   }
-  return out;
+  return { ...out, state: e.state };
 }
 
 // What is sent to a node in that state, in order: 'offer' (signed by the key in use), 'prove'
@@ -120,10 +125,11 @@ export function apply(round, node, step, ok, now) {
     if (before?.state === STATES.proved) next = before;
     else if (ok) next = { state: STATES.sent, at: now, note: null };
     // An earlier offer the node took is not undone by a later one that got no yes: it may be on the new key.
-    else next = before?.state === STATES.sent ? { ...before, note: 'offer' } : { state: STATES.failed, at: now, note: 'offer' };
+    else next = mayHave(before) ? { ...before, note: 'offer' } : { state: STATES.failed, at: now, note: 'offer', unproved: true };
   } else if (step === 'prove') {
     if (ok) next = { state: STATES.proved, at: now, note: null };
-    else next = before ? { ...before, note: 'prove' } : { state: STATES.failed, at: now, note: 'prove' };
+    else if (before?.state === STATES.proved) next = { ...before, note: 'prove' };
+    else next = { state: STATES.sent, at: before?.at ?? now, note: 'prove' };
   } else {
     throw new RekeyError('badStep', {}, `no step named ${step}`);
   }
@@ -143,7 +149,10 @@ export async function rotate({ load, save, rules, device, send, now = () => Date
   for (const step of stepsFor(was, proveOnly)) {
     const outcome = await send(step === 'offer' ? 'old' : 'new', step === 'offer' ? offerCommand(round.next) : PROOF_COMMAND, device);
     const ok = step === 'offer' ? offerAccepted(outcome?.result) : proofAccepted(outcome?.result);
-    round = apply(round, device.node, step, ok, now());
+    // Read again: another tab may have moved another node while this one waited for its answer.
+    const latest = await load();
+    if (latest?.next !== round.next) throw new RekeyError('notStarted', {}, 'the key replacement ended in another tab');
+    round = apply(latest, device.node, step, ok, now());
     await save(round);
     steps.push({ step, ok, outcome });
     // A node that took the new key unseen is silent to the offer: only the proof can tell.
@@ -165,6 +174,14 @@ export function summary(round, rules, devices, now) {
       out.pending.push(device);
       if (v.state === STATES.sent) out.sent.push(device);
     }
+  }
+  // A node taken out of the list is still on the key it is on.
+  const listed = new Set(devices.map((d) => d.node));
+  for (const [node, e] of Object.entries(round?.nodes || {})) {
+    if (listed.has(node)) continue;
+    const device = { node, name: node };
+    if (e.state === STATES.proved) out.proved.push(device);
+    else if (mayHave(e)) { out.pending.push(device); out.sent.push(device); }
   }
   return out;
 }

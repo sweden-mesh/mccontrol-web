@@ -307,11 +307,12 @@ export function rekeyBlock(ctx, { onRound = () => {} } = {}) {
     const done = h('button', { type: 'button', class: 'button', disabled: off }, t('rekey.finish'));
     done.addEventListener('click', async () => {
       const refusal = finishRefusal(sum, false);
+      const left = sum.pending.filter((d) => !sum.sent.includes(d));
       const ok = await confirm(ctx, {
         title: t('rekey.finishTitle'),
         lines: [
           sum.proved.length ? t('rekey.finishProved', { names: list(sum.proved) }) : t('rekey.finishNone'),
-          sum.pending.length ? t('rekey.finishLeft', { names: list(sum.pending) }) : null,
+          left.length ? t('rekey.finishLeft', { names: list(left) }) : null,
           sum.sent.length ? t('rekey.maybeTook', { names: list(sum.sent) }) : null,
           sum.cannot.length ? t('rekey.finishUsb', { names: list(sum.cannot) }) : null,
           t('rekey.finishKept'),
@@ -341,7 +342,8 @@ export function rekeyBlock(ctx, { onRound = () => {} } = {}) {
       });
       if (!ok) return;
       try {
-        await ring.rekeyAbort();
+        const latest = await loadRound();
+        await ring.rekeyAbort({ keep: Object.keys(latest?.nodes || {}).length > 0 });
         await saveRound(null);
         said.clear();
         ctx.notify(t('rekey.aborted'));

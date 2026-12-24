@@ -152,6 +152,46 @@ test('a node that took the new key while its answer was lost is found by the nex
   }
 });
 
+test('a node that is out of the list or whose version is lost still counts for what it was sent', async () => {
+  const b = bench({ 'new ver TEST-solar': false });
+  await b.rotate(RELAY);
+  await b.rotate(SOLAR);
+  const gone = summary(b.round, rules, [OLD], b.now);
+  assert.deepEqual([gone.proved.map((d) => d.node), gone.sent.map((d) => d.node)], [[RELAY.node], [SOLAR.node]]);
+  assert.equal(abortRefusal(gone).code, 'taken');
+  const unread = summary(b.round, rules, [{ ...RELAY, ver: null }, { ...SOLAR, ver: null }], b.now);
+  assert.deepEqual([unread.proved.length, unread.sent.length, unread.cannot.length], [1, 1, 0]);
+});
+
+test('a round from the version before: a failed node may have taken the key, so it is warned about and proved', async () => {
+  const b = bench({ 'old rekey TEST-solar': false });
+  b.round = { ...b.round, nodes: { [SOLAR.node]: { state: STATES.failed, at: T0, note: 'offer' } } };
+  assert.deepEqual(b.sum().sent.map((d) => d.node), [SOLAR.node]);
+  assert.equal((await b.rotate(SOLAR)).state, STATES.proved);
+});
+
+test('a first offer with no yes is not warned about: no proof was sent', async () => {
+  const b = bench({ 'old rekey TEST-solar': false });
+  await b.rotate(SOLAR);
+  assert.deepEqual([b.state(SOLAR), b.sum().sent.length], [STATES.failed, 0]);
+  await b.rotate(SOLAR);
+  assert.equal(b.sent.length, 2, 'one offer each time, never a proof');
+});
+
+test('two tabs: what the other tab proved meanwhile is not written over, and a round it ended is not brought back', async () => {
+  const b = bench();
+  const send = b.send;
+  b.send = async (signer, command, device) => {
+    b.round = { ...b.round, nodes: { ...b.round.nodes, [RELAY.node]: { state: STATES.proved, at: b.now, note: null } } };
+    return send(signer, command, device);
+  };
+  await b.rotate(SOLAR);
+  assert.deepEqual([b.state(RELAY), b.state(SOLAR)], [STATES.proved, STATES.proved]);
+  b.send = async (...a) => { b.round = null; return send(...a); };
+  await assert.rejects(b.rotate(SOLAR), (e) => e.code === 'notStarted');
+  assert.equal(b.round, null);
+});
+
 test('silent to both keys after the hour: still sent, never "on the key in use"', async () => {
   const b = bench({ 'new ver TEST-solar': false });
   await b.rotate(SOLAR);

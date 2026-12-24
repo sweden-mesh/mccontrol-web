@@ -35,7 +35,7 @@ export async function startDemo({ t = (k) => k } = {}) {
     rekeyStart: () => real.rekeyStart(w.owner.passphrase, { seedHex: demoNextSeedHex(rounds++) }),
     rekeyBackup: async () => { await real.rekeyBackup(w.owner.passphrase); return null; },   // only its side effect: it counts as saved
     rekeyHandle: () => real.rekeyHandle(),
-    rekeyAbort: () => real.rekeyAbort(),
+    rekeyAbort: (more) => real.rekeyAbort(more),
     rekeyFinish: () => real.rekeyFinish(),
   });
   closeDemoRing(() => { globalThis.location.assign(demoAddress(false)); }, () => t('demo.notHere'), own);   // worded when asked: the strings load after the key

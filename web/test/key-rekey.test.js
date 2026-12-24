@@ -101,6 +101,15 @@ test('abort forgets the next key and nothing else', async () => {
   await assert.rejects(ring.rekeyFinish(), /No key replacement/);
 });
 
+test('abort with keep: a next key a node may have taken stays among the replaced ones and can be saved', async () => {
+  const { ring, inUse } = await ringWithKey();
+  const next = await ring.rekeyStart(PASS);
+  await ring.rekeyAbort({ keep: true });
+  assert.equal(ring.handle().publicKeyHex, inUse);
+  assert.deepEqual((await ring.status()).replaced.map((r) => r.publicKeyHex), [next]);
+  assert.match((await ring.replacedBackup(next, PASS)).filename, /^mccontrol-key-/);
+});
+
 test('finish: the next key becomes the key, and the replaced one is kept sealed until the owner forgets it', async () => {
   const { storage, ring, inUse } = await ringWithKey();
   const old = ring.handle();

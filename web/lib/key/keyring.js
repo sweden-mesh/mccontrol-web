@@ -32,7 +32,7 @@
 //   await ring.rekeyStart(pass)  make the next key; -> its public key. Nothing is sent
 //   ring.rekeyHandle()           the next key's handle while unlocked, or null
 //   await ring.rekeyBackup(pass) -> { filename, text }, the next key's backup file
-//   await ring.rekeyAbort()      forget the next key
+//   await ring.rekeyAbort({ keep })   drop the next key; with `keep` it goes among the replaced ones
 //   await ring.rekeyFinish()     the next key becomes the key; the replaced one stays in the record,
 //                                sealed, until forgetReplaced(id). -> the new handle
 //   await ring.replacedBackup(id, pass)   -> { filename, text }, a replaced key's backup file
@@ -410,11 +410,16 @@ export function createKeyring({
       };
     },
 
-    async rekeyAbort() {
+    // `keep` when a node may have taken it: such a node obeys no other key.
+    async rekeyAbort({ keep = false } = {}) {
       const record = await active();
       if (!record?.next) throw new Error('No key replacement is under way.');
       dropNext();
-      await update((r) => { delete r.next; });
+      const at = nowIso(clock);
+      await update((r) => {
+        if (keep) r.replaced = [...(r.replaced || []).filter((x) => x.id !== r.next.id), { id: r.next.id, at, wrap: r.next.wrap }];
+        delete r.next;
+      });
     },
 
     // The next key becomes the stored key. The replaced one is kept in the new record, sealed
