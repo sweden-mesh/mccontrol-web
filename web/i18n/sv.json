@@ -1318,6 +1318,7 @@
   "rekey.replacedBody": "En nyckel du har ersatt ligger kvar här, låst med lösenfrasen du hade för den. En nod som har kvar den svarar bara på den. För att styra en sådan nod laddar du ner nyckelns säkerhetskopia och importerar den som nyckel i den här webbläsaren. Den nya nyckeln från ett byte du avbröt ligger också här.",
   "rekey.replacedAt": "ersatt {at}",
   "rekey.replacedSave": "Ladda ner dess säkerhetskopia",
+  "rekey.replacedWrong": "Fel lösenfras. Använd den du hade för den här nyckeln.",
   "rekey.forget": "Glöm den här nyckeln",
   "rekey.forgetTitle": "Glömma den ersatta nyckeln {key}…?",
   "rekey.forgetBody": "Utan en kopia av den kan en nod som har kvar den här nyckeln aldrig mer styras utan ett besök.",

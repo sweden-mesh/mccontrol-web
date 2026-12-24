@@ -1318,6 +1318,7 @@
   "rekey.replacedBody": "A key you replaced is kept here, sealed with the passphrase you had for it. A node that stayed on it answers only to it. To command such a node, download the key's backup file and import it as the key in this browser. The new key from a replacement you aborted is kept here too.",
   "rekey.replacedAt": "replaced {at}",
   "rekey.replacedSave": "Download its backup file",
+  "rekey.replacedWrong": "Wrong passphrase. Use the one you had for this key.",
   "rekey.forget": "Forget this key",
   "rekey.forgetTitle": "Forget the replaced key {key}…?",
   "rekey.forgetBody": "Without a copy of it, a node that still has this key can never be commanded again without a visit.",

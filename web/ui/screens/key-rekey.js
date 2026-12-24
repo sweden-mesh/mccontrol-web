@@ -150,7 +150,7 @@ export function rekeyBlock(ctx, { onRound = () => {} } = {}) {
             pass.input.value = '';
             err.textContent = '';
             ctx.announce(t('unlock.savedAs', { file: file.filename }));
-          } catch { err.textContent = t('unlock.wrong'); } finally { busy(go, false); }
+          } catch { err.textContent = t('rekey.replacedWrong'); } finally { busy(go, false); }
         });
         const forget = h('button', { type: 'button', class: 'tool tool-danger' }, t('rekey.forget'));
         forget.addEventListener('click', async () => {

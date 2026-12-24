@@ -186,9 +186,12 @@ export function createKeyring({
     return open(seed);
   }
 
-  async function update(change) {
+  // `id`: the key the change was made for. Another tab may have made another key the stored one
+  // while this one worked, and that key's record must not get what belongs to this one.
+  async function update(change, id = null) {
     const record = await active();
     if (!record) throw new Error('There is no key in this browser.');
+    if (id && record.id !== id) throw new Error('The key was changed in another tab. Nothing was saved; try again.');
     change(record);
     await storage.put(record);
     notify();
@@ -278,7 +281,7 @@ export function createKeyring({
       const record = await active();
       if (!record) throw new Error('There is no key in this browser.');
       (await openSealed(record.wraps.passphrase, passphrase)).fill(0);
-      await update((r) => { r.backup = { at: nowIso(clock), form: 'file' }; });
+      await update((r) => { r.backup = { at: nowIso(clock), form: 'file' }; }, record.id);
       return {
         filename: `mccontrol-key-${record.id.slice(0, 8)}.json`,
         text: `${JSON.stringify(record.wraps.passphrase, null, 2)}\n`,
@@ -326,7 +329,7 @@ export function createKeyring({
           if (r.next && nextWrap) r.next = { ...r.next, wrap: nextWrap, passphraseChanged: r.passphraseChanged };
           // By id, on the list as it is now: another tab may have added a key or forgotten one.
           if (r.replaced) r.replaced = r.replaced.map((x) => (resealed.has(x.id) ? { ...x, wrap: resealed.get(x.id) } : x));
-        });
+        }, record.id);
       } finally {
         seed.fill(0);
       }
@@ -338,7 +341,7 @@ export function createKeyring({
       const seed = await openSealed(record.wraps.passphrase, passphrase);
       try {
         const wrap = await createPrfWrap(credentials, seed, record.id, options);
-        await update((r) => { r.wraps = { ...r.wraps, prf: wrap }; });
+        await update((r) => { r.wraps = { ...r.wraps, prf: wrap }; }, record.id);
       } finally {
         seed.fill(0);
       }
@@ -398,7 +401,7 @@ export function createKeyring({
         const sealed = await sealSeed(seed, passphrase, { iterations });
         if (sealed.public_key.toUpperCase() === record.id.toUpperCase()) throw new Error('That is the key in use.');
         const local = toHex(current.sealLocal(seed));
-        await update((r) => { r.next = { id: sealed.public_key, created: nowIso(clock), wrap: sealed, local, backup: null }; });
+        await update((r) => { r.next = { id: sealed.public_key, created: nowIso(clock), wrap: sealed, local, backup: null }; }, record.id);
         openNext(await active());
         notify();
         return sealed.public_key;

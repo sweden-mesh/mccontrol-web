@@ -139,6 +139,20 @@ test('a passphrase change does not write over a key another tab kept meanwhile, 
   assert.ok((await ring.replacedBackup(next, 'a third passphrase')).text);
 });
 
+test('a passphrase change or a next key that ends after another tab changed the key writes nothing', async () => {
+  const { storage, ring } = await ringWithKey();
+  const next = await ring.rekeyStart(PASS);
+  const tab = createKeyring({ storage, ...fast });
+  await tab.unlock(PASS);
+  const change = ring.changePassphrase(PASS, 'a third passphrase');
+  await Promise.all([assert.rejects(change, /another tab/), tab.rekeyFinish()]);
+  assert.equal((await record(storage)).id, next);
+  assert.equal((await createKeyring({ storage, ...fast }).unlock(PASS)).publicKeyHex, next, 'the record still holds its own key');
+  const start = tab.rekeyStart(PASS);
+  await Promise.all([assert.rejects(start, /another tab/), createKeyring({ storage, ...fast }).create(PASS, { replace: true })]);
+  assert.equal((await record(storage)).next, undefined);
+});
+
 test('finish: the next key becomes the key, and the replaced one is kept sealed until the owner forgets it', async () => {
   const { storage, ring, inUse } = await ringWithKey();
   const old = ring.handle();
