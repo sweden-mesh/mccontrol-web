@@ -17,7 +17,7 @@
 //
 // `ring` is { handle(), hold() } as the jobs have it; `config()` the command server's settings.
 import {
-  MIN_WRITE_GAP_SECS, REWRITE_AFTER_DAYS, TooBig, empty, listed, merge, newer, prune, same, sealBook, stamped,
+  MIN_WRITE_GAP_SECS, REWRITE_AFTER_DAYS, TooBig, differs, empty, listed, merge, newer, prune, same, sealBook, stamped,
 } from '../protocol/book.js';
 import { withBook as realWithBook } from '../protocol/plane.js';
 import { BOOK_FIELDS } from '../store/index.js';
@@ -207,15 +207,15 @@ export function createBookSync({
         let lastCounter = Math.max(before.lastCounter || 0, got ? got.counter : 0);
         let lastWrite = before.lastWrite || 0;
         let out = null;
-        let differs = true;
-        try {                                               // what was written is cut to size: ours is cut the same way to compare
+        let write = true;
+        try {
           out = await prune({ ...merged, at: now, by });
-          differs = remote ? !same(await prune({ ...merged, at: remote.at, by: remote.by }), remote) : Object.keys(merged.nodes).length > 0;
+          write = remote ? await differs(merged, remote) : Object.keys(merged.nodes).length > 0;
         } catch (e) {
           if (!(e instanceof TooBig)) throw e;
           out = null;
         }
-        const need = differs
+        const need = write
           || (remote !== null && now - (Number(remote.at) || 0) > REWRITE_AFTER_DAYS * 86400);
         let result = 'unchanged';
         const since = now - lastWrite;                      // below 0: the clock was ahead at the last write

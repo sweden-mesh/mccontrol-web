@@ -234,3 +234,40 @@ test('what cannot be used is left out, and the rest of the list is read', async 
   assert.deepEqual(await B.prune(merged), merged);
   assert.deepEqual(B.clean(merged), merged);
 });
+
+test('a list nested too deep is refused, and brackets in a name do not count', async () => {
+  for (const [depth, opens] of [[32, true], [33, false], [5000, false]]) {
+    const text = `{"nodes":{},"name":"[[\\"${'['.repeat(40)}","x":${'['.repeat(depth - 1)}${']'.repeat(depth - 1)}}`;
+    const got = await refusal(B.openBook(owner, ID, sealPlain(plainOf(await B.deflate(utf8(text))))));
+    assert.equal(got, opens ? 'opened' : 'bad-body', `${depth} deep`);
+  }
+});
+
+test('a list cut to size elsewhere by another program is not written again', async () => {
+  const key = () => toHex(globalThis.crypto.getRandomValues(new Uint8Array(32)), true);
+  const nodes = Object.fromEntries(Array.from({ length: 240 }, (_, i) => [key(), { added: 1, removed: i < 120 ? null : 1000 + i, f: {} }]));
+  const mine = { v: 1, at: 5, by: 'web', nodes };
+  const server = { ...await B.prune(mine), at: 9, by: 'cli' };
+  const gone = Object.keys(server.nodes).filter((k) => !B.listed(server.nodes[k])).sort((a, b) => nodes[a].removed - nodes[b].removed);
+  const live = Object.keys(nodes).find((k) => B.listed(nodes[k]));
+  assert.ok(gone.length > 1);
+  assert.equal(await B.differs(mine, server), false);
+  const { [gone[0]]: _one, ...shorter } = server.nodes; // the other program kept one removal less
+  assert.equal(await B.differs(mine, { ...server, nodes: shorter }), false);
+  const { [live]: _node, ...without } = shorter;
+  assert.equal(await B.differs(mine, { ...server, nodes: without }), true, 'it lacks a node');
+  assert.equal(await B.differs(mine, { ...server, nodes: { ...shorter, [gone[0]]: { added: 1 } } }), true, 'it lists a removed one');
+  assert.equal(await B.differs(mine, { ...server, nodes: { ...shorter, [live]: { added: 1, f: { name: ['Old', 1] } } } }), true);
+});
+
+test('a list that fits is compared whole', async () => {
+  const mine = { v: 1, at: 5, by: 'web', nodes: { ['A'.repeat(64)]: { added: 1, removed: 2 } } };
+  assert.equal(await B.differs(mine, { ...mine, at: 9, by: 'cli' }), false);
+  assert.equal(await B.differs(mine, { ...mine, nodes: {} }), true, 'a removal the server has not heard of');
+});
+
+test('a field named as something every object has is merged like any other', () => {
+  const node = (f) => ({ v: 1, at: 1, by: 'web', nodes: { ['A'.repeat(64)]: { added: 1, f } } });
+  const merged = B.merge(node({ constructor: ['c', 5] }), node({ toString: ['t', 5] }));
+  assert.deepEqual(merged.nodes['A'.repeat(64)].f, { constructor: ['c', 5], toString: ['t', 5] });
+});

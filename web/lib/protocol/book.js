@@ -201,7 +201,9 @@ export async function openBook(handle, idHex, payload, { lastCounter = null } = 
   if (lastCounter != null && counter < lastCounter) throw new Refused('old-counter');
   let doc;
   try {
-    doc = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await inflate(body)));
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(await inflate(body));
+    if (tooDeep(text)) throw new Error('too deep');
+    doc = JSON.parse(text);
   } catch {
     throw new Refused('bad-body');
   }
@@ -213,8 +215,29 @@ export async function openBook(handle, idHex, payload, { lastCounter = null } = 
 
 // Whether canonical JSON can say it: no infinite number, no half of a character pair (which
 // JSON.stringify writes as an escape of its own).
-function writable(value) {
-  try { return !/(^|[^\\])(\\\\)*\\ud[89a-f]/.test(canonicalText(value)); } catch { return false; }
+function writable(name, value) {
+  try { return alike({ [name]: value }) && !/(^|[^\\])(\\\\)*\\ud[89a-f]/.test(canonicalText({ [name]: value })); } catch { return false; }
+}
+
+// Whether Python writes it as JavaScript does: no number either would write with an exponent, and no
+// `__proto__`, which is not a name like others here.
+function alike(value) {
+  if (isObj(value)) return !Object.hasOwn(value, '__proto__') && Object.values(value).every(alike);
+  if (Array.isArray(value)) return value.every(alike);
+  return typeof value !== 'number' || value === 0 || (Math.abs(value) >= 1e-4 && Math.abs(value) < 1e15);
+}
+
+// Lists and objects inside each other: ours needs 6, and Python gives up near 1,000.
+const MAX_DEPTH = 32;
+function tooDeep(text) {
+  let depth = 0;
+  let deepest = 0;
+  for (const c of text.replace(/"[^"\\]*(?:\\[^][^"\\]*)*"/g, '')) {
+    if (c === '[' || c === '{') depth += 1;
+    else if (c === ']' || c === '}') depth -= 1;
+    if (depth > deepest) deepest = depth;
+  }
+  return deepest > MAX_DEPTH;
 }
 
 // The book without what no program writes: a node whose key is not 64 upper-case hex or whose `added`
@@ -223,23 +246,23 @@ function writable(value) {
 // stays. Times are Unix seconds. book.py's clean() must give the same.
 export function clean(doc) {
   const only = (o, keep) => Object.fromEntries(Object.entries(o).filter(([k, v]) => keep(k, v)));
-  const isTime = (v) => typeof v === 'number' && v >= 0 && v < MAX_TIME;
-  const timed = (item) => stamped(item) && isTime(item[1]) && writable(item);
+  const isTime = (v) => typeof v === 'number' && (v === 0 || v >= 1) && v < MAX_TIME;
+  const timed = (name, item) => stamped(item) && isTime(item[1]) && writable(name, item);
   const usable = (name, item) => {
-    if (PLAIN_FIELDS.includes(name)) return timed(item);
+    if (PLAIN_FIELDS.includes(name)) return timed(name, item);
     if (RELAY_FIELDS.includes(name)) return isObj(item);
-    return item !== null && writable(item); // a newer program's own: left alone
+    return item !== null && writable(name, item); // a newer program's own: left alone
   };
   const nodes = {};
   for (const [key, entry] of Object.entries(doc.nodes)) {
     if (!NODE_KEY.test(key) || !isObj(entry) || !['added', 'removed'].every((k) => entry[k] == null || isTime(entry[k]))) continue;
-    nodes[key] = only(entry, (k, v) => k !== 'f' && writable(v));
+    nodes[key] = only(entry, (k, v) => k !== 'f' && writable(k, v));
     if (isObj(entry.f)) {
       nodes[key].f = Object.fromEntries(Object.entries(only(entry.f, usable))
-        .map(([n, item]) => [n, RELAY_FIELDS.includes(n) ? only(item, (_r, v) => timed(v)) : item]));
+        .map(([n, item]) => [n, RELAY_FIELDS.includes(n) ? only(item, timed) : item]));
     }
   }
-  return { ...only(doc, (k, v) => k !== 'nodes' && (k === 'at' ? isTime(v) : writable(v))), nodes };
+  return { ...only(doc, (k, v) => k !== 'nodes' && (k === 'at' ? isTime(v) : writable(k, v))), nodes };
 }
 
 export const stamped = (item) => Array.isArray(item) && item.length === 2 && typeof item[1] === 'number';
@@ -305,6 +328,16 @@ export function same(a, b) {
 // -- size ------------------------------------------------------------------------------------
 
 export const fits = async (doc) => (await bodyOf(doc)).length <= MAX_BODY;
+
+// Whether the server's book should be replaced by `mine`, which has been merged with it. A book that has
+// to be cut to size differs only in the nodes listed: each program cuts the removed ones at another
+// place, since their DEFLATE differs, and would write them back and forth.
+export async function differs(mine, server) {
+  const ours = { ...mine, at: server.at, by: server.by };
+  if (await fits(ours)) return !same(ours, server);
+  const live = (d) => ({ ...d, nodes: Object.fromEntries(Object.entries(d.nodes).filter(([, e]) => listed(e))) });
+  return !same(live(ours), live(server));
+}
 
 // A copy that fits: first without the fields of removed nodes, then without the oldest removal
 // entries. TooBig when even that does not fit; the caller then writes nothing and says so.
