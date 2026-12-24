@@ -408,3 +408,18 @@ test('a node kept out on this device alone (discovery\'s undo) is not added back
   await two.sync.run();
   assert.equal(await two.stores.devices.get(A.slice(0, 8)), undefined);
 });
+
+test('a kept list with what cannot be used is cleaned, and not written again and again', async () => {
+  const broker = createFakeBroker();
+  const one = browser(broker);
+  const bad = { ['1'.repeat(64)]: { added: 5, f: { name: ['x', 'now'] } }, ['2'.repeat(64)]: { added: '5' } };
+  await one.stores.book.save({ lastCounter: 0, lastSync: 0, lastWrite: 0, dirty: false, doc: { ...B.empty(), nodes: bad } });
+  assert.deepEqual((await one.stores.book.state()).doc.nodes, { ['1'.repeat(64)]: { added: 5, f: {} } });
+  const states = [];
+  for (let i = 0; i < 4; i++) {
+    states.push((await one.sync.run()).state);
+    one.clock.advance(120);
+  }
+  assert.equal(states[0], 'written');
+  assert.deepEqual(states.slice(2), ['unchanged', 'unchanged'], 'at most once more, when the node is added here');
+});

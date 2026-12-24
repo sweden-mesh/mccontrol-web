@@ -33,6 +33,8 @@ export const VERSION = 1;
 export const BY = Object.freeze(['cli', 'web', 'ha']);
 export const PLAIN_FIELDS = Object.freeze(['name', 'ver', 'meshOnly', 'relayChoice']);
 export const RELAY_FIELDS = Object.freeze(['relayHears', 'relayPaths']);
+const NODE_KEY = /^[0-9A-F]{64}$/;
+const MAX_TIME = 32503680000; // the year 3000, Unix seconds: beyond it a time is a mistake, milliseconds for one
 // How the tools use it (protocol.json mcc3_book): a write waits at most 2 s for the retained book,
 // at most one write a minute, written again after 30 days so the server's 180-day expiry never
 // drops a book in use; the terminal tool reads again after 5 minutes.
@@ -209,26 +211,35 @@ export async function openBook(handle, idHex, payload, { lastCounter = null } = 
 
 // -- merging ---------------------------------------------------------------------------------
 
-// The book without what no program writes: an entry that is no object or has something else than a
-// number (or null: never) for `added` or `removed`, and a field without a time of its own. One such entry must not stop
-// the rest of the list; what this program knows of the node stays.
+// Whether canonical JSON can say it: no infinite number, no half of a character pair (which
+// JSON.stringify writes as an escape of its own).
+function writable(value) {
+  try { return !/(^|[^\\])(\\\\)*\\ud[89a-f]/.test(canonicalText(value)); } catch { return false; }
+}
+
+// The book without what no program writes: a node whose key is not 64 upper-case hex or whose `added`
+// or `removed` is neither a time nor null (never), a field without a time of its own, and a value JSON
+// cannot say. One such entry must not stop the rest of the list; what this program knows of the node
+// stays. Times are Unix seconds. book.py's clean() must give the same.
 export function clean(doc) {
   const only = (o, keep) => Object.fromEntries(Object.entries(o).filter(([k, v]) => keep(k, v)));
-  const timed = (item) => stamped(item) && Number.isFinite(item[1]);
-  const field = (name, item) => {
-    if (PLAIN_FIELDS.includes(name)) return timed(item) ? item : null;
-    if (RELAY_FIELDS.includes(name)) return isObj(item) ? only(item, (_k, v) => timed(v)) : null;
-    return item; // a newer program's own: left alone
+  const isTime = (v) => typeof v === 'number' && v >= 0 && v < MAX_TIME;
+  const timed = (item) => stamped(item) && isTime(item[1]) && writable(item);
+  const usable = (name, item) => {
+    if (PLAIN_FIELDS.includes(name)) return timed(item);
+    if (RELAY_FIELDS.includes(name)) return isObj(item);
+    return item !== null && writable(item); // a newer program's own: left alone
   };
   const nodes = {};
   for (const [key, entry] of Object.entries(doc.nodes)) {
-    if (!isObj(entry) || !['added', 'removed'].every((k) => entry[k] == null || Number.isFinite(entry[k]))) continue;
-    const { f, ...rest } = entry;
-    nodes[key] = isObj(f)
-      ? { ...rest, f: only(Object.fromEntries(Object.entries(f).map(([n, v]) => [n, field(n, v)])), (_n, v) => v !== null) }
-      : rest;
+    if (!NODE_KEY.test(key) || !isObj(entry) || !['added', 'removed'].every((k) => entry[k] == null || isTime(entry[k]))) continue;
+    nodes[key] = only(entry, (k, v) => k !== 'f' && writable(v));
+    if (isObj(entry.f)) {
+      nodes[key].f = Object.fromEntries(Object.entries(only(entry.f, usable))
+        .map(([n, item]) => [n, RELAY_FIELDS.includes(n) ? only(item, (_r, v) => timed(v)) : item]));
+    }
   }
-  return { ...only(doc, (k, v) => k !== 'at' || Number.isFinite(v)), nodes };
+  return { ...only(doc, (k, v) => k !== 'nodes' && (k === 'at' ? isTime(v) : writable(v))), nodes };
 }
 
 export const stamped = (item) => Array.isArray(item) && item.length === 2 && typeof item[1] === 'number';

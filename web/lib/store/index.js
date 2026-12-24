@@ -39,7 +39,7 @@
 //   const stores = openStores(db, publicKeyHex, { defaultSets });
 import { STORES } from './db.js';
 import { ADVICE } from '../jobs/silence.js';
-import { empty as emptyBook, listed } from '../protocol/book.js';
+import { clean as cleanBook, empty as emptyBook, listed } from '../protocol/book.js';
 
 // A device's fields the owner's book carries as [value, t], stamped in `bookAt` when they change.
 export const BOOK_FIELDS = Object.freeze(['name', 'ver', 'meshOnly', 'relayChoice']);
@@ -440,7 +440,7 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
     state.doc.nodes[k] ||= { added: null, removed: null, f: {} };
     return state.doc.nodes[k];
   };
-  const bookState = (kept) => ({ lastCounter: 0, lastSync: 0, lastWrite: 0, dirty: false, ...kept, doc: kept?.doc || emptyBook() });
+  const bookState = (kept) => ({ lastCounter: 0, lastSync: 0, lastWrite: 0, dirty: false, ...kept, doc: kept?.doc ? cleanBook(kept.doc) : emptyBook() });
   const book = Object.freeze({
     async state() {
       return bookState(await meta.get(BOOK_STATE));
