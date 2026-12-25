@@ -95,7 +95,9 @@ test('the log is bounded, keeps the latest decision, and opens only under its ke
   const handle = keyFromSeed(new Uint8Array(32).fill(7));
   const other = keyFromSeed(new Uint8Array(32).fill(8));
   const sealed = sealLog(handle, log.snapshot());
-  assert.ok(!new TextDecoder().decode(sealed).includes('t4'), 'sealed, not readable');
+  // A long text: two letters turn up in random bytes by chance now and then.
+  assert.ok(JSON.stringify(log.snapshot()).includes('road:30F47F35'));
+  assert.ok(!new TextDecoder().decode(sealed).includes('road:30F47F35'), 'sealed, not readable');
   assert.deepEqual(openLog(handle, sealed), log.snapshot());
   assert.throws(() => openLog(other, sealed));
   const again = createDebugLog({ now: () => NOW });
