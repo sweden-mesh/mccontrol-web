@@ -17,7 +17,7 @@ const K2 = '1E07EA63524CA98F54DC77A72ED0D50A63783933D5F00510FF6AF8AF81DF6383';
 const K3 = '39C0D03234795347783BEA5C88B224F042A68FECC75A23C48D0D866B16519537';
 const observer = (key, name, over = {}, alive = {}) => ({ node: key.slice(0, 8), key, name, ver: OBS,
   alive: { state: 'online', at: ago(50), interval: 900, flags: 0x12, relay: true, version: OBS, clock: Math.floor(NOW / 1000) - 3000, ...alive }, ...over });
-const solar = { node: K3.slice(0, 8), key: K3, name: 'SE-JKG-HuskvarnaS-39C0', ver: null, meshOnly: true, alive: null };
+const solar = { node: K3.slice(0, 8), key: K3, name: 'SE-JKG-TallbackaS-39C0', ver: null, meshOnly: true, alive: null };
 
 test('a key is a short, stable hash; a text loses every 64-hex run', () => {
   assert.match(hashKey(K1), /^#[0-9a-f]{16}$/);
@@ -43,7 +43,7 @@ test('sensitive values are hidden, ordinary ones kept', () => {
 
 test("the tester's case: the relay rules' verdicts per node, with no key in the report", () => {
   // Two lou-22 Observers whose alives were read 50 min ago, one answered over MQTT a minute ago.
-  const a = observer(K1, 'SE-JKP-Bråneryd-30F4', { lastHeardMqtt: ago(1) });
+  const a = observer(K1, 'SE-JKP-Gråneryd-30F4', { lastHeardMqtt: ago(1) });
   const b = observer(K2, 'SE-JKP-Strandängen');
   const devices = [solar, a, b];
   const fa = nodeFacts(rules, a, devices, NOW);

@@ -127,7 +127,7 @@ test('the radio and the map code: a fault, never mended from afar', () => {
 
 test('advice: missing or extra regions, another default region, the flood limit, a name off the pattern', () => {
   const list = check({
-    'region list allowed': 'se,se-jkp,se-sth', 'region default': ' default scope is se-jkp', 'get flood.max.unscoped': '> 64', 'get name': '> SE-JKG-Kilallen-cd34',
+    'region list allowed': 'se,se-jkp,se-sth', 'region default': ' default scope is se-jkp', 'get flood.max.unscoped': '> 64', 'get name': '> SE-JKG-Kvarnbyn-cd34',
   });
   const regions = one(list, 'regions');
   assert.deepEqual({ v: regions.verdict, missing: regions.missing, extra: regions.extra }, { v: 'advice', missing: ['*', 'eu', 'europe'], extra: ['se-sth'] });
@@ -135,7 +135,7 @@ test('advice: missing or extra regions, another default region, the flood limit,
   for (const id of ['regions', 'default_region', 'flood_max_unscoped', 'name']) {
     assert.deepEqual({ v: one(list, id).verdict, t: one(list, id).ticked }, { v: 'advice', t: false }, id);
   }
-  assert.deepEqual(one(list, 'name').mend, ['set name SE-JKP-Kilallen-cd34']);
+  assert.deepEqual(one(list, 'name').mend, ['set name SE-JKP-Kvarnbyn-cd34']);
   assert.equal(one(check({ 'region list allowed': '*,eu,europe,se,se-jkp,se-sth' }), 'regions').verdict, 'advice', 'extra alone');
   assert.equal(one(check({ 'region list allowed': '*,eu,europe,se,se-jkp,se0680' }), 'regions').verdict, 'ok', 'a municipality region is no extra');
   assert.equal(nameOk(SAMPLE.counties[JKP], 'SE06-Meadow'), true);
