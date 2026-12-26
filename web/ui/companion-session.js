@@ -69,7 +69,9 @@ export async function connect(kind, { address = '', token = '' } = {}) {
     try { setCompanionKind(kind); if (kind === 'network') setBridgeAddress(address.trim()); } catch { /* remembered for this page only */ }
     name = opened.self.name || link.label || '';
     set({ status: 'connected', name, error: '', phase: '' });
-  } catch (e) {
+  } catch (caught) {
+    // a bridge that closed during the start said why; "the companion disconnected" is all the start knows
+    const e = link?.failure || caught;
     try { await link?.close(); } catch { /* nothing to close */ }
     // the person closed the browser's chooser: not an error worth a sentence
     const cancelled = e?.name === 'NotFoundError' || e?.name === 'AbortError';

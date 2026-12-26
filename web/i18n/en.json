@@ -1233,7 +1233,7 @@
   "companion.net.none": "This browser has no WebSocket.",
   "companion.net.badUrl": "Give the bridge as ws://IP:port or wss://name:port.",
   "companion.net.mixedContent": "From this page ws:// reaches only an IP address on your own network. Use the bridge's IP address (not its name), or wss:// with a certificate.",
-  "companion.net.unreachable": "The bridge did not open. Either the browser's local-network permission was refused (allow it in the site settings), the bridge is not running at that address, or it refused this page (its origin, or the address it was reached by).",
+  "companion.net.unreachable": "The bridge did not open. Either the browser's local-network permission was refused (allow it in the site settings), the bridge is not running at that address, another page is already attached to it (close it there), or it refused this page (its origin, or the address it was reached by).",
   "companion.net.busy": "Another page is already attached to the bridge. Close it there and connect again.",
   "companion.net.companion": "The bridge cannot reach the companion radio. Is it on, and on the address the bridge was given?",
   "companion.net.tooBig": "The bridge closed the connection: a frame was larger than it takes.",
