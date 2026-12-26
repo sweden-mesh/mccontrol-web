@@ -20,7 +20,7 @@ import {
   MIN_WRITE_GAP_SECS, REWRITE_AFTER_DAYS, TooBig, clean, differs, empty, listed, merge, newer, prune, same, sealBook, stamped,
 } from '../protocol/book.js';
 import { withBook as realWithBook } from '../protocol/plane.js';
-import { BOOK_FIELDS, UNDATED_NAME_AT } from '../store/index.js';
+import { BOOK_FIELDS, UNDATED_NAME_AT, standsIn } from '../store/index.js';
 import { META as DISCOVERY } from '../discovery/index.js';
 
 export const WRITE_DELAY_MS = MIN_WRITE_GAP_SECS * 1000;
@@ -46,7 +46,7 @@ function deviceFields(d, keys) {
   const f = {};
   for (const name of BOOK_FIELDS) {
     let value = d[name];
-    if (name === 'name' ? !value : value === undefined || (value === null && name !== 'relayChoice')) continue;
+    if (name === 'name' ? !value && !at.name : value === undefined || (value === null && name !== 'relayChoice')) continue;
     if (name === 'relayChoice' && value) {
       const relay = keys[value.relay];
       if (!relay) continue;
@@ -54,6 +54,7 @@ function deviceFields(d, keys) {
     }
     f[name] = [value, at[name] || (name === 'name' ? UNDATED_NAME_AT : 0)];
   }
+  if (at.cleared && !(f.name?.[1] >= UNDATED_NAME_AT)) f.name = ['', at.cleared]; // the node's own name stands in here only
   const hears = {};
   for (const [r, v] of Object.entries(d.relayHears || {})) {
     if (keys[r] && v) hears[keys[r]] = [{ hears: v.hears, snr: v.snr ?? null }, epoch(v.at)];
@@ -98,6 +99,15 @@ export async function bookLocal(stores) {
 
 const wins = (remote, local) => newer(remote, local) === remote && JSON.stringify(remote) !== JSON.stringify(local);
 
+// The owner's name for `node` in the book is free here: another node that shows it only because it says
+// so itself gives way.
+async function makeRoom(stores, node, got) {
+  if (!stamped(got) || typeof got[0] !== 'string' || !got[0].trim() || got[1] < UNDATED_NAME_AT) return;
+  const holder = (await stores.devices.list()).find((d) => d.node !== node && standsIn(d)
+    && d.name.toLowerCase() === got[0].trim().toLowerCase());
+  if (holder) await stores.devices.update(holder.node, { name: '' }, { fromBook: { name: holder.bookAt.cleared || 0 } });
+}
+
 // The merged book into the stores: a listed node not here is added (named when the name is free),
 // a newer field replaces this one's, a node removed in the book is forgotten here. A node kept out
 // on this device alone (discovery's undo, keepOut) is not added back. Returns how many devices changed.
@@ -107,7 +117,7 @@ export async function bookTake(stores, merged) {
   for (const [key, e] of Object.entries(merged.nodes)) {
     if (!KEY.test(key)) continue;
     const node = key.slice(0, 8);
-    const all = await stores.devices.list();
+    let all = await stores.devices.list();
     let d = all.find((x) => String(x.key || '').toUpperCase() === key) || null;
     if (!d && all.some((x) => x.node === node)) continue;   // the same 8 characters: another key, or one kept without its key
     const f = isObj(e.f) ? e.f : {};
@@ -115,9 +125,11 @@ export async function bookTake(stores, merged) {
       if (d) { await stores.devices.remove(d.node); took += 1; }
       continue;
     }
+    if (!d && keptOut.has(node)) continue;
+    await makeRoom(stores, node, f.name);
+    all = await stores.devices.list();
     const fresh = !d;
     if (!d) {
-      if (keptOut.has(node)) continue;
       const want = stamped(f.name) && typeof f.name[0] === 'string' ? f.name[0].trim().slice(0, 40) : '';
       const name = want && !all.some((x) => x.name.toLowerCase() === want.toLowerCase()) ? want : '';
       d = await stores.devices.add({ node: key, key, region: '', name, bookAt: name ? { name: f.name[1] } : {} });
@@ -130,7 +142,8 @@ export async function bookTake(stores, merged) {
       const got = f[name];
       if (!stamped(got) || !wins(got, mine[name] || [null, (d.bookAt || {})[name] || 0])) continue;
       let value = got[0];
-      if (name === 'name' && (typeof value !== 'string' || others.some((x) => x.name.toLowerCase() === value.trim().toLowerCase()))) continue;
+      if (name === 'name' && value === '' && standsIn(d)) continue;   // cleared elsewhere: the node's own name may stay
+      if (name === 'name' && (typeof value !== 'string' || (value !== '' && others.some((x) => x.name.toLowerCase() === value.trim().toLowerCase())))) continue;
       if (name === 'ver' && typeof value !== 'string') continue;
       if (name === 'meshOnly' && ![true, false, null].includes(value)) continue;
       if (name === 'relayChoice') {

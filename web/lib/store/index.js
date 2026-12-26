@@ -45,8 +45,12 @@ import { clean as cleanBook, empty as emptyBook, listed } from '../protocol/book
 export const BOOK_FIELDS = Object.freeze(['name', 'ver', 'meshOnly', 'relayChoice']);
 // A name's time in the book: a real one, or one of these: a name the node gave itself, and one the
 // owner gave before there was a book. The larger time wins.
+// A name the owner cleared is an empty one with the time of the clearing. The node's own name may stand in
+// for it on the screen: `bookAt` then holds that time as `cleared`, and the book keeps the empty name.
 export const OWN_NAME_AT = 1;
 export const UNDATED_NAME_AT = 1000000000;
+// Whether a device shows the name the node gave itself, which gives way to any the owner gives.
+export const standsIn = (d) => Boolean(d.name) && d.bookAt?.name > 0 && d.bookAt.name < UNDATED_NAME_AT;
 const BOOK_STATE = 'book.state';
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
@@ -152,13 +156,15 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
     },
 
     // `fromBook`: the change comes from the book, with its stamps ({ field: t }); it is not written back.
-    // `ownName`: a new name is the one the node gave itself. It only fills an empty one, looked at here
+    // `ownName`: a new name is the one the node gave itself. It only fills an empty one, when no
+    // other node has it, looked at here
     // and not by the caller, whose device may be from before an answer or a merge.
     async update(node, given, { fromBook = null, ownName = false } = {}) {
       const existing = await devices.get(node);
       if (!existing) throw new Error('No such node.');
       const changes = { ...given };
-      if (ownName && existing.name) delete changes.name;
+      if (ownName && (existing.name || (await devices.list()).some((d) => d.id !== existing.id
+        && d.name.toLowerCase() === String(changes.name || '').trim().toLowerCase()))) delete changes.name;
       const next = { ...existing, ...changes, id: existing.id, node: existing.node };
       if ('region' in changes) {
         next.region = String(changes.region || '').trim() === '' && next.key ? '' : validRegion(changes.region);
@@ -174,7 +180,9 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
       let carried = false;
       const at = { ...(existing.bookAt || {}) };
       for (const f of BOOK_FIELDS) {
-        if (!(f in changes) || same(next[f], existing[f])) continue;
+        const confirmed = f === 'name' && !fromBook && next.name && standsIn(existing);   // now the owner's
+        if (!(f in changes) || (!confirmed && same(next[f], existing[f]) && fromBook?.[f] === undefined)) continue;
+        if (f === 'name' && ownName && at.name >= UNDATED_NAME_AT) { at.cleared = at.name; delete at.name; }
         at[f] = fromBook?.[f] ?? (f === 'name' && ownName ? (Number(at[f]) || 0) + OWN_NAME_AT : await bookStamp(existing.key, f, at[f]));
         carried = true;
       }

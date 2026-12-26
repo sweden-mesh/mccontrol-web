@@ -528,10 +528,117 @@ test('a name the owner cleared gives way to the node\'s own; other fields keep t
   one.clock.advance(100);
   const cleared = (await one.stores.devices.update(NODE8, { name: '' })).bookAt.name;
   const d = await one.stores.devices.update(NODE8, { name: 'Own', ver: 'v1' }, { ownName: true });
-  assert.deepEqual(d.bookAt, { name: cleared + 1, ver: T0 + 100 });
+  assert.deepEqual(d.bookAt, { name: OWN_NAME_AT, cleared, ver: T0 + 100 });
   await one.sync.run();
   assert.equal((await one.stores.devices.get(NODE8)).name, 'Own');
-  assert.equal((await served(broker))[0], 'Own');
+  assert.deepEqual(await served(broker), ['', cleared]);
+  const named = (await one.stores.devices.update(NODE8, { name: 'Hill' })).bookAt.name;    // later than the clearing
+  assert.equal(named, cleared + 1);
+  one.clock.advance(100);
+  await one.sync.run();
+  assert.deepEqual(await served(broker), ['Hill', named]);
+});
+
+for (const c of M.book.names) {
+  test(`the name cases every tool shares: ${c.name}`, async () => {
+    const broker = createFakeBroker();
+    const one = browser(broker);
+    if (c.here) await one.stores.devices.add({ node: A, key: A, region: '', name: c.here[0], bookAt: { name: c.here[1] } });
+    if (c.book) await put(broker, ...c.book);
+    await one.sync.run();
+    if (!(await one.stores.devices.get(NODE8))) await one.stores.devices.add({ node: A, key: A, region: '' });
+    await one.stores.devices.update(NODE8, { name: c.own }, { ownName: true });
+    one.clock.advance(100);
+    await one.sync.run();
+    assert.deepEqual([(await one.stores.devices.get(NODE8)).name, await served(broker)], [c.shown, c.kept]);
+    one.clock.advance(100);
+    const again = await one.sync.run();
+    assert.deepEqual([again.state, again.took], ['unchanged', 0]);
+  });
+}
+
+for (const cleared of [true, false]) {
+  test(`the owner's name is not held up by another node's own (${cleared ? 'cleared' : 'never named'})`, async () => {
+    const broker = createFakeBroker();
+    const [one, two] = [browser(broker), browser(broker)];
+    await one.stores.devices.add({ node: A, key: A, region: '', name: cleared ? 'Meadow' : '' });
+    if (cleared) await one.stores.devices.update(NODE8, { name: '' });
+    await one.stores.devices.update(NODE8, { name: 'Same' }, { ownName: true });
+    await two.stores.devices.add({ node: R, key: R, region: '', name: 'same' });
+    await two.sync.run();
+    await one.sync.run();
+    const names = Object.fromEntries((await one.stores.devices.list()).map((d) => [d.node, d.name]));
+    assert.deepEqual(names, { [NODE8]: '', [R.slice(0, 8)]: 'same' });
+    one.clock.advance(100);
+    await one.sync.run();
+    one.clock.advance(100);
+    const again = await one.sync.run();
+    assert.deepEqual([again.state, again.took], ['unchanged', 0]);
+  });
+}
+
+test('the owner\'s name without a date is not moved aside', async () => {
+  const broker = createFakeBroker();
+  const one = browser(broker);
+  await one.stores.devices.add({ node: R, key: R, region: '', name: 'Hill', bookAt: {} });
+  await put(broker, 'Hill', T0);
+  await one.sync.run();
+  assert.deepEqual([(await one.stores.devices.get(NODE8)).name, (await one.stores.devices.get(R.slice(0, 8))).name], ['', 'Hill']);
+  one.clock.advance(100);
+  assert.equal((await one.sync.run()).took, 0);
+});
+
+test('a node kept out here moves nobody aside', async () => {
+  const broker = createFakeBroker();
+  const one = browser(broker);
+  await one.stores.devices.add({ node: R, key: R, region: '', name: 'Hill', ownName: true });
+  await one.stores.meta.set(META.ignored, [NODE8]);
+  await put(broker, 'Hill', T0);
+  await one.sync.run();
+  assert.deepEqual((await one.stores.devices.list()).map((d) => d.name), ['Hill']);
+  one.clock.advance(100);
+  assert.equal((await one.sync.run()).took, 0);
+});
+
+test('the node\'s own name that another has is left out, and the rest of the answer is kept', async () => {
+  const one = browser(createFakeBroker());
+  await one.stores.devices.add({ node: R, key: R, region: '', name: 'Same' });
+  await one.stores.devices.add({ node: A, key: A, region: '' });
+  const d = await one.stores.devices.update(NODE8, { name: 'same', ver: 'v2' }, { ownName: true });
+  assert.deepEqual([d.name, d.ver], ['', 'v2']);
+});
+
+test('a node without a name takes the time of a clearing once', async () => {
+  const broker = createFakeBroker();
+  const one = browser(broker);
+  await one.stores.devices.add({ node: A, key: A, region: '' });
+  await put(broker, '', T0);
+  await one.sync.run();
+  assert.equal((await one.stores.devices.get(NODE8)).bookAt.name, T0);
+  one.clock.advance(100);
+  assert.equal((await one.sync.run()).took, 0);
+});
+
+test('the node\'s own name typed by the owner is the owner\'s', async () => {
+  const one = browser(createFakeBroker());
+  await one.stores.devices.add({ node: A, key: A, region: '', name: 'Own', ownName: true });
+  assert.equal((await one.stores.devices.update(NODE8, { name: 'Own' }, { ownName: true })).bookAt.name, OWN_NAME_AT);
+  assert.equal((await one.stores.devices.update(NODE8, { ver: 'v2' })).bookAt.name, OWN_NAME_AT);
+  assert.equal((await one.stores.devices.update(NODE8, { name: 'Own' })).bookAt.name, T0);
+});
+
+test('two nodes cleared in another browser both lose their names', async () => {
+  const broker = createFakeBroker();
+  const [one, two] = [browser(broker), browser(broker)];
+  await one.stores.devices.add({ node: A, key: A, region: '', name: 'Meadow' });
+  await one.stores.devices.add({ node: R, key: R, region: '', name: 'Hill' });
+  await one.sync.run();
+  await two.sync.run();
+  one.clock.advance(100);
+  for (const d of await one.stores.devices.list()) await one.stores.devices.update(d.node, { name: '' });
+  await one.sync.run();
+  await two.sync.run();
+  assert.deepEqual((await two.stores.devices.list()).map((d) => d.name), ['', '']);
 });
 
 test('the node\'s own name never replaces one that came while it was asked', async () => {
