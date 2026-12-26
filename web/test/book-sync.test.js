@@ -7,8 +7,9 @@ import assert from 'node:assert/strict';
 import { Duplex } from 'node:stream';
 import { createDeflateRaw } from 'node:zlib';
 import { memoryDb } from '../lib/store/db.js';
-import { copyStores, openStores } from '../lib/store/index.js';
+import { copyStores, openStores, OWN_NAME_AT, UNDATED_NAME_AT } from '../lib/store/index.js';
 import { createBookSync, bookLocal } from '../lib/book/sync.js';
+import { editedFields } from '../ui/screens/node.js';
 import * as B from '../lib/protocol/book.js';
 import { createFakeBroker } from '../lib/demo/broker.js';
 import { createDiscovery, META } from '../lib/discovery/index.js';
@@ -468,4 +469,93 @@ test('a kept list with what cannot be used is cleaned, and not written again and
   }
   assert.equal(states[0], 'written');
   assert.deepEqual(states.slice(2), ['unchanged', 'unchanged'], 'at most once more, when the node is added here');
+});
+
+// -- whose name wins: the owner's, with a time or without, over the one the node gave itself ----
+
+const NODE8 = A.slice(0, 8);
+async function put(broker, name, at, counter = T0) {
+  const doc = { v: 1, at: counter, by: 'ha', nodes: { [A]: { added: 1795000000, removed: null, f: { name: [name, at] } } } };
+  broker.retained.set(TOPIC, fromUtf8Bytes(await B.sealBook(owner, doc, counter)));
+}
+const served = async (broker) => (await retainedBook(broker)).doc.nodes[A].f.name;
+
+for (const own of ['Aaa', 'Zzz']) {                     // before and after the owner's in the alphabet
+  test(`a name without a date wins over the node's own (${own})`, async () => {
+    const broker = createFakeBroker();
+    const one = browser(broker);
+    await one.stores.devices.add({ node: A, key: A, region: '', name: 'Meadow', bookAt: {} });
+    await put(broker, own, 3);
+    assert.equal((await one.sync.run()).state, 'written');
+    assert.equal((await one.stores.devices.get(NODE8)).name, 'Meadow');
+    assert.deepEqual(await served(broker), ['Meadow', UNDATED_NAME_AT]);
+    one.clock.advance(100);
+    assert.equal((await one.sync.run()).state, 'unchanged');
+    await put(broker, 'Hill', 1790000000, T0 + 200);    // a name given since wins
+    await one.sync.run();
+    assert.equal((await one.stores.devices.get(NODE8)).name, 'Hill');
+  });
+
+  test(`a found node's own name yields to one without a date from another tool (${own})`, async () => {
+    const broker = createFakeBroker();
+    const one = browser(broker);
+    await one.stores.devices.add({ node: A, key: A, region: '', name: own, ownName: true });
+    assert.deepEqual((await one.stores.devices.get(NODE8)).bookAt, { name: OWN_NAME_AT });
+    await put(broker, 'Meadow', 0);
+    assert.equal((await one.sync.run()).state, 'written');
+    assert.equal((await one.stores.devices.get(NODE8)).name, 'Meadow');
+    assert.deepEqual(await served(broker), ['Meadow', UNDATED_NAME_AT]);
+  });
+}
+
+for (const name of ['', null, 5]) {
+  test(`an undated value that is no name (${JSON.stringify(name)}) is left as it is`, async () => {
+    const broker = createFakeBroker();
+    const one = browser(broker);
+    await one.stores.devices.add({ node: A, key: A, region: '', name: 'Own', ownName: true });
+    await put(broker, name, 0);
+    await one.sync.run();
+    assert.equal((await one.stores.devices.get(NODE8)).name, 'Own');
+    assert.deepEqual(await served(broker), ['Own', 1]);
+  });
+}
+
+test('a name the owner cleared gives way to the node\'s own; other fields keep the time now', async () => {
+  const broker = createFakeBroker();
+  const one = browser(broker);
+  await one.stores.devices.add({ node: A, key: A, region: '', name: 'Meadow' });
+  await one.sync.run();
+  one.clock.advance(100);
+  const cleared = (await one.stores.devices.update(NODE8, { name: '' })).bookAt.name;
+  const d = await one.stores.devices.update(NODE8, { name: 'Own', ver: 'v1' }, { ownName: true });
+  assert.deepEqual(d.bookAt, { name: cleared + 1, ver: T0 + 100 });
+  await one.sync.run();
+  assert.equal((await one.stores.devices.get(NODE8)).name, 'Own');
+  assert.equal((await served(broker))[0], 'Own');
+});
+
+test('the node\'s own name never replaces one that came while it was asked', async () => {
+  const one = browser(createFakeBroker());
+  await one.stores.devices.add({ node: A, key: A, region: '', name: 'Meadow' });
+  const given = { name: 'Own', ver: 'v1' };
+  const d = await one.stores.devices.update(NODE8, given, { ownName: true });   // what a caller with an old device does
+  assert.deepEqual([d.name, d.bookAt.name, d.ver, given.name], ['Meadow', T0, 'v1', 'Own']);
+});
+
+test('an undated name in the kept list wins over the node\'s own', async () => {
+  const broker = createFakeBroker();
+  const one = browser(broker);
+  await one.stores.devices.add({ node: R, key: R, region: '', name: 'Meadow' });   // the name is taken here
+  await one.stores.devices.add({ node: A, key: A, region: '' });
+  await one.stores.book.update((state) => ({ ...state, doc: { ...state.doc,
+    nodes: { ...state.doc.nodes, [A]: { added: 5, removed: null, f: { name: ['Meadow', 0] } } } } }));
+  await put(broker, 'Own', 1);
+  await one.sync.run();
+  assert.deepEqual(await served(broker), ['Meadow', UNDATED_NAME_AT]);
+});
+
+test('an edit form sends only what was changed', () => {
+  const shown = { name: 'Own', notes: '', meshOnly: null };
+  assert.deepEqual(editedFields(shown, { name: 'Own', notes: 'on the roof', meshOnly: null }), { notes: 'on the roof' });
+  assert.deepEqual(editedFields(shown, { name: '', notes: '', meshOnly: false }), { name: '', meshOnly: false });
 });

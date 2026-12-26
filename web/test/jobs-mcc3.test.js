@@ -148,6 +148,14 @@ test('an area act: one sealed command per node, shuffled, spaced 10-90 s (5-30 m
   assert.deepEqual(shuffled([1, 2, 3], () => 0), [2, 3, 1]);
 });
 
+test('an unnamed node in the list takes the name in its alive, as its own', async () => {
+  const { jobs, stores } = await setup({ retained: { [mcc3.aliveTopic(NODE)]: M.alive[0].payload },
+    devices: [{ node: NODE, key: NODE, region: '', name: '' }] });
+  await jobs.discoverAlive({ waitSecs: 0.4 });
+  const d = await stores.devices.get(N);
+  assert.deepEqual([d.name, d.bookAt.name], ['Node-1', 1]);
+});
+
 test('discovery from alive: ours online (added by the caller), offline by its will, not yours once rekeyed; reads only', async () => {
   const other = otherNodeKey();
   const OTHER = other.publicKeyHex;
@@ -176,6 +184,7 @@ test('discovery from alive: ours online (added by the caller), offline by its wi
   assert.equal(broker.received.filter((p) => p.type === 'publish').length, 0);
   assert.equal(Object.keys(r.secrets()).length, 3, 'every key seen, ours or not');
   const d = await jobs.adopt({ node: NODE, key: NODE, region: '', name: by[NODE].name, alive: by[NODE].alive });
+  assert.deepEqual(d.bookAt.name, 1);   // the node's own name: one the owner gave it in another tool wins
   assert.equal(d.region, '');
   assert.equal(d.ver, 'lou-20');
   assert.equal(areaOf(d), 'se-jkp');
@@ -286,4 +295,17 @@ test('discovery from alive (lou-23): the at runs it carries are kept on the devi
     { id: 12, ran: 1795003600, text: 'OK' }, { id: 11, ran: 1795000000, text: 'denied: at cannot hold advert' }]);
   const old = await setup({ retained: { [mcc3.aliveTopic(NODE)]: M.alive[0].payload }, devices: [] });
   assert.deepEqual((await old.jobs.discoverAlive({ waitSecs: 0.3 })).find((e) => e.key === NODE).alive.at_results, []);
+});
+
+test('a name typed when a found node is added is the owner\'s, with the time now', async () => {
+  const stores = openStores(memoryDb(), 'A'.repeat(64));
+  const jobs = createJobs({ stores });
+  const d = await jobs.adopt({ node: NODE, key: NODE, region: '', name: 'Own' }, 'Meadow');
+  assert.equal(d.name, 'Meadow');
+  assert.ok(d.bookAt.name > 1790000000);
+  // the found list's field, filled with the node's own name: unchanged it is the node's, cleared it is no name
+  const found = { node: 'B'.repeat(64), key: 'B'.repeat(64), region: '' };
+  assert.deepEqual((await jobs.adopt(found, 'Own', { owner: true, nodeName: 'Own' })).bookAt, { name: 1 });
+  const cleared = await jobs.adopt({ ...found, node: 'C'.repeat(64), key: 'C'.repeat(64) }, '', { owner: true, nodeName: 'Own' });
+  assert.deepEqual([cleared.name, cleared.bookAt], ['', {}]);
 });

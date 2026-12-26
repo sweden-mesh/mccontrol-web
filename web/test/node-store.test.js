@@ -330,6 +330,14 @@ test('a node in the store is found, named, heard by its best catcher, and adopte
   assert.equal(rules.deviceMeshOnly(d), true);
 });
 
+test('an unnamed node in the list takes the name it announced, as its own', async () => {
+  const { jobs, stores } = await setup({ [mcc3.nodeTopic(NODE)]: X.entry });
+  await stores.devices.add({ node: NODE, key: NODE, region: '' });
+  await jobs.discoverAlive({ waitSecs: 0.4 });
+  const d = await stores.devices.get(NODE.slice(0, 8));
+  assert.deepEqual([d.name, d.bookAt.name], [A1.opened.name, 1]);
+});
+
 test('with no store (lou-20 and a command server without it) everything is as before', async () => {
   const { jobs, stores } = await setup({ [mcc3.aliveTopic(CATCHER)]: catcherAlive() });
   const found = await jobs.discoverAlive({ waitSecs: 0.4 });

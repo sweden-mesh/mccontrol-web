@@ -176,7 +176,7 @@ export function render(ctx) {
   // 5. into the list, and the history keeps what was done (never the password)
   async function done(planeReply) {
     const key = job.node;
-    const name = contacts?.find((c) => c.publicKey === key)?.name || key.slice(0, 8);
+    const name = contacts?.find((c) => c.publicKey === key)?.name || '';   // unnamed until the owner names it: the id stands in
     const out = [h('p', { role: 'status' }, h('strong', {}, t('firstkey.done')))];
     try {
       const d = await addMeshNode({ node: key.slice(0, 8), key, name });

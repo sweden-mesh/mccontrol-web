@@ -256,7 +256,7 @@ export function createJobs({
       const relaying = /^set relay (off|own|any)$/.exec(command);
       if (relaying && device.alive) await stores.devices.update(device.node, { alive: { ...device.alive, relay: relaying[1] !== 'off' } });
       if (command === 'get name' && value && !device.name) {
-        try { await stores.devices.update(device.node, { name: value.slice(0, 40) }); } catch { /* the name is taken */ }
+        try { await stores.devices.update(device.node, { name: value.slice(0, 40) }, { ownName: true }); } catch { /* the name is taken */ }
       }
     }
     return event;
@@ -764,8 +764,9 @@ export function createJobs({
   // Remember a discovered node. A taken name gets -2, -3 ... A node found by its alive has a
   // whole key and no region: mcc3 needs none. `owner`: the owner's own press (adopt, add, check),
   // which lists the node in the owner's book again even after a removal (W-42); anything else
-  // never adds a node the owner removed.
-  async function adopt(entry, name = '', { owner = false } = {}) {
+  // never adds a node the owner removed. `nodeName`: what the node calls itself; that name, unchanged,
+  // does not win over one the owner gave it in another tool.
+  async function adopt(entry, name = '', { owner = false, nodeName = entry.name } = {}) {
     const node8 = String(entry.node || '').slice(0, 8).toUpperCase();
     if (!owner && stores.book && (await stores.book.removedNodes()).has(node8)) {
       throw new JobError('removed', { node: node8 }, 'the owner removed this node');
@@ -775,7 +776,8 @@ export function createJobs({
     let chosen = base;
     for (let n = 2; chosen && all.some((d) => d.name.toLowerCase() === chosen.toLowerCase()); n += 1) chosen = `${base}-${n}`;
     const key = entry.verified === false ? null : (entry.key || null);   // never a key from a forged answer
-    const added = await stores.devices.add({ node: entry.node.slice(0, 8), key, region: entry.region || '', name: chosen, notes: '' });
+    const added = await stores.devices.add({ node: entry.node.slice(0, 8), key, region: entry.region || '', name: chosen, notes: '',
+      ownName: base === String(nodeName || '').trim() });
     if (owner && key && stores.book) await stores.book.added(key);
     if (entry.heard && key) {            // found by its announce: a node without Wi-Fi, and who heard it
       return stores.devices.update(added.node, { heard: entry.heard, catchers: entry.catchers || [], meshOnly: true,
@@ -844,7 +846,7 @@ export function createJobs({
           const changes = { alive: rec };
           if (state === 'ours' && rec.version) changes.ver = rec.version.slice(0, 60);
           if (state === 'ours' && !d.name && rec.name) changes.name = rec.name.slice(0, 40);
-          try { d = await stores.devices.update(d.node, changes); } catch { d = await stores.devices.update(d.node, { alive: rec }); }
+          try { d = await stores.devices.update(d.node, changes, { ownName: true }); } catch { d = await stores.devices.update(d.node, { alive: rec }); }
         }
         entries.push({
           node: key.slice(0, 8), key, name: fields?.name || '', version: fields?.version || '', state: rec.state,
@@ -886,7 +888,7 @@ export function createJobs({
             if (rec.version && !d.alive) changes.ver = rec.version.slice(0, 60);       // as an alive's version does
             if (!d.name && rec.name) changes.name = rec.name.slice(0, 40);        // never over a name you gave
             if (d.meshOnly !== true && d.meshOnly !== false && !d.alive) changes.meshOnly = true;   // it announced: no Wi-Fi
-            try { d = await stores.devices.update(d.node, changes); } catch { d = await stores.devices.update(d.node, { heard: rec, catchers }); }
+            try { d = await stores.devices.update(d.node, changes, { ownName: true }); } catch { d = await stores.devices.update(d.node, { heard: rec, catchers }); }
           } else rec = d.heard;                          // stale: the store holds an older one than we have
         }
         entries.push({ node: key.slice(0, 8), key, name: e.name || '', version: e.version || '', state: 'heard',
@@ -914,7 +916,8 @@ export function createJobs({
             const one = await sendOne(handle, fresh, command, { batch, keys, signal, onProgress, index, count: devices.length });
             outcomes.push({ node: device.node, name: label(fresh), command, result: one.result });
             if (one.result?.ok && command === 'ver') versioned += 1;
-            if (one.result?.ok && command === 'get name' && !fresh.name && valueOf(one.result.reply)) named += 1;
+            if (one.result?.ok && command === 'get name' && !fresh.name && valueOf(one.result.reply)
+              && (await stores.devices.get(device.node))?.name === valueOf(one.result.reply).slice(0, 40)) named += 1;
           } catch (e) {
             outcomes.push({ node: device.node, name: label(fresh), command, result: null, reason: { code: 'broker', vars: { detail: e.message } } });
           }

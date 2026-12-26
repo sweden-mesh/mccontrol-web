@@ -148,6 +148,11 @@ export function nodeFacts(ctx, device) {
   return out;
 }
 
+// What an edit form changed: the rest of what it showed may be older than the store by now.
+export function editedFields(shown, now) {
+  return Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== shown[k]));
+}
+
 export function editForm(ctx, svc, device, redraw) {
   const name = h('input', { type: 'text', value: device.name, autocomplete: 'off' });
   // The IATA code only the old scheme (lou-19 and older) addresses a node by: asked for nowhere
@@ -160,6 +165,9 @@ export function editForm(ctx, svc, device, redraw) {
   const meshOnly = h('select', {},
     ['auto', 'yes', 'no'].map((v) => h('option', { value: v }, ctx.t(`node.meshOnly.${v}`, { guess: ctx.t(svc.rules.meshOnly(device.ver) ? 'node.meshOnly.guessYes' : 'node.meshOnly.guessNo') }))));
   meshOnly.value = device.meshOnly === true ? 'yes' : device.meshOnly === false ? 'no' : 'auto';
+  const values = () => ({ name: name.value.trim(), ...(old ? { region: region.value } : {}), notes: notes.value.trim(),
+    meshOnly: { yes: true, no: false }[meshOnly.value] ?? null });
+  let shown = values();
   const out = h('p', { 'aria-live': 'polite' });
   const forget = h('button', { type: 'button', class: 'tool tool-danger' }, ctx.t('node.forget'));
   const form = h('form', { class: 'stack' },
@@ -171,8 +179,9 @@ export function editForm(ctx, svc, device, redraw) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      await svc.stores.devices.update(device.node, { name: name.value, ...(old ? { region: region.value } : {}), notes: notes.value.trim(),
-        meshOnly: { yes: true, no: false }[meshOnly.value] ?? null });
+      const now = values();
+      await svc.stores.devices.update(device.node, editedFields(shown, now));
+      shown = now;
       out.textContent = ctx.t('node.saved');
       redraw();
       dataChanged('devices');

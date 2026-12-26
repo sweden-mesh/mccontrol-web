@@ -210,12 +210,13 @@ test('discover marks known nodes, learns whole keys, reads names; adopt avoids a
 
 test('refresh reads name and version: an unnamed node takes its own name', async () => {
   const { stores, jobs } = await setup();
-  await stores.devices.update('CCCC0003', { name: '' });
+  await stores.devices.update('CCCC0003', { name: '' }, { fromBook: { name: 0 } });
   const r = await jobs.refresh({ nodes: ['CCCC0003', 'BBBB0002'] });
   assert.equal(r.versioned, 2);
   assert.equal(r.named, 1);
   assert.equal((await stores.devices.get('CCCC0003')).name, 'charlie');
   assert.equal((await stores.devices.get('CCCC0003')).ver, LOU18);
+  assert.equal((await stores.devices.get('CCCC0003')).bookAt.name, 1, "the node's own name: one the owner gave it elsewhere wins");
 });
 
 test('firmware update: refused before lou-19, which does not admit ota update; from it, polls ver until the new version', async () => {

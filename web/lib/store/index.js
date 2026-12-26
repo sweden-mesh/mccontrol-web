@@ -43,6 +43,10 @@ import { clean as cleanBook, empty as emptyBook, listed } from '../protocol/book
 
 // A device's fields the owner's book carries as [value, t], stamped in `bookAt` when they change.
 export const BOOK_FIELDS = Object.freeze(['name', 'ver', 'meshOnly', 'relayChoice']);
+// A name's time in the book: a real one, or one of these: a name the node gave itself, and one the
+// owner gave before there was a book. The larger time wins.
+export const OWN_NAME_AT = 1;
+export const UNDATED_NAME_AT = 1000000000;
 const BOOK_STATE = 'book.state';
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
@@ -120,8 +124,9 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
     },
     get: (node) => db.get('devices', me, String(node || '').toUpperCase()),
 
-    // `bookAt`: the stamps of a node taken from the book; otherwise a name is stamped now.
-    async add({ node, key = null, name = '', region, notes = '', bookAt = null }) {
+    // `bookAt`: the stamps of a node taken from the book; otherwise a name is stamped now, or as the
+    // node's own (`ownName`), which never wins over one the owner gave it in another tool.
+    async add({ node, key = null, name = '', region, notes = '', bookAt = null, ownName = false }) {
       const whole = String(key || (String(node).length === 64 ? node : '') || '').toUpperCase() || null;
       const id = String(node || '').toUpperCase().slice(0, 8);
       if (!NODE.test(id)) throw new Error('A node is named by the first 8 hex characters of its public key.');
@@ -139,7 +144,7 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
       const record = stamp({
         id, node: id, key: whole, name: clean, region: r, notes: String(notes || '').trim(), ver: null,
         lastSent: null, lastHeard: null, lastResult: null, reads: {}, fleet: null, observerId: null,
-        bookAt: bookAt || (clean ? { name: await bookStamp(whole, 'name') } : {}),
+        bookAt: bookAt || (clean ? { name: ownName ? OWN_NAME_AT : await bookStamp(whole, 'name') } : {}),
       });
       await db.put('devices', record);
       if (!bookAt && whole) bookChanged();
@@ -147,9 +152,13 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
     },
 
     // `fromBook`: the change comes from the book, with its stamps ({ field: t }); it is not written back.
-    async update(node, changes, { fromBook = null } = {}) {
+    // `ownName`: a new name is the one the node gave itself. It only fills an empty one, looked at here
+    // and not by the caller, whose device may be from before an answer or a merge.
+    async update(node, given, { fromBook = null, ownName = false } = {}) {
       const existing = await devices.get(node);
       if (!existing) throw new Error('No such node.');
+      const changes = { ...given };
+      if (ownName && existing.name) delete changes.name;
       const next = { ...existing, ...changes, id: existing.id, node: existing.node };
       if ('region' in changes) {
         next.region = String(changes.region || '').trim() === '' && next.key ? '' : validRegion(changes.region);
@@ -166,7 +175,7 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
       const at = { ...(existing.bookAt || {}) };
       for (const f of BOOK_FIELDS) {
         if (!(f in changes) || same(next[f], existing[f])) continue;
-        at[f] = fromBook?.[f] ?? await bookStamp(existing.key, f, at[f]);
+        at[f] = fromBook?.[f] ?? (f === 'name' && ownName ? (Number(at[f]) || 0) + OWN_NAME_AT : await bookStamp(existing.key, f, at[f]));
         carried = true;
       }
       if (carried) next.bookAt = at;

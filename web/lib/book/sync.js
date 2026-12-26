@@ -20,7 +20,7 @@ import {
   MIN_WRITE_GAP_SECS, REWRITE_AFTER_DAYS, TooBig, clean, differs, empty, listed, merge, newer, prune, same, sealBook, stamped,
 } from '../protocol/book.js';
 import { withBook as realWithBook } from '../protocol/plane.js';
-import { BOOK_FIELDS } from '../store/index.js';
+import { BOOK_FIELDS, UNDATED_NAME_AT } from '../store/index.js';
 import { META as DISCOVERY } from '../discovery/index.js';
 
 export const WRITE_DELAY_MS = MIN_WRITE_GAP_SECS * 1000;
@@ -52,7 +52,7 @@ function deviceFields(d, keys) {
       if (!relay) continue;
       value = { relay, route: value.route };
     }
-    f[name] = [value, at[name] || 0];
+    f[name] = [value, at[name] || (name === 'name' ? UNDATED_NAME_AT : 0)];
   }
   const hears = {};
   for (const [r, v] of Object.entries(d.relayHears || {})) {
@@ -68,13 +68,25 @@ function deviceFields(d, keys) {
   return f;
 }
 
+// `doc` with a time on the owner's names that have none, so that they win over a name a node gave
+// itself (OWN_NAME_AT and just after) and yield to every name given since.
+function dateNames(doc) {
+  const nodes = {};
+  for (const [key, e] of Object.entries(doc.nodes)) {
+    const got = e.f?.name;
+    const undated = stamped(got) && got[1] === 0 && typeof got[0] === 'string' && got[0] !== '';
+    nodes[key] = undated ? { ...e, f: { ...e.f, name: [got[0], UNDATED_NAME_AT] } } : e;
+  }
+  return { ...doc, nodes };
+}
+
 // The book as this browser has it: the last merge with the owner's adds and removals since, and
 // each device's fields over it (the newer stamp wins, as in any merge). A device from before the
 // book is added as of when it was added here.
 export async function bookLocal(stores) {
   const devices = await stores.devices.list();
   const keys = relayKeys(devices);
-  const { doc: kept } = await stores.book.state();
+  const kept = dateNames((await stores.book.state()).doc);
   const local = empty();
   for (const d of devices) {
     const key = String(d.key || '').toUpperCase();
@@ -200,7 +212,7 @@ export function createBookSync({
         const remote = got ? got.doc : null;
         const seen = changes;
         const local = await bookLocal(stores);
-        const merged = remote ? merge(local, remote) : local;
+        const merged = remote ? merge(local, dateNames(remote)) : local;
         const took = await bookTake(stores, merged);
         const now = secs();
         const before = await stores.book.state();
