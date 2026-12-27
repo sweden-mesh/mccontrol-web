@@ -165,6 +165,7 @@
   "node.allHistory": "All {n} results",
   "node.edit": "Name and notes",
   "node.nameHint": "Your name for it here. The name the mesh sees is changed with set name.",
+  "node.ownNameHint": "The node calls itself {name}. Type a name to give it yours.",
   "node.regionHint": "Only lou-19 and older need it: the IATA code their observers use, e.g. JKG. Not needed once the node runs lou-20.",
   "node.notes": "Notes",
   "node.save": "Save",

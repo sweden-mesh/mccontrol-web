@@ -9,7 +9,7 @@ import { createDeflateRaw } from 'node:zlib';
 import { memoryDb } from '../lib/store/db.js';
 import { copyStores, openStores, OWN_NAME_AT, UNDATED_NAME_AT } from '../lib/store/index.js';
 import { createBookSync, bookLocal } from '../lib/book/sync.js';
-import { editedFields } from '../ui/screens/node.js';
+import { editedFields, editForm } from '../ui/screens/node.js';
 import * as B from '../lib/protocol/book.js';
 import { createFakeBroker } from '../lib/demo/broker.js';
 import { createDiscovery, META } from '../lib/discovery/index.js';
@@ -17,6 +17,7 @@ import { configFor } from '../lib/protocol/transport.js';
 import { keyFromSeed } from '../lib/key/handle.js';
 import { fromHex, fromUtf8, utf8 as fromUtf8Bytes } from '../lib/bytes.js';
 import { data } from './protocol-helpers.js';
+import { rulesFrom } from '../lib/protocol/rules.js';
 import { connectVia, M } from './mcc3-fakes.js';
 import { withBook } from '../lib/protocol/plane.js';
 
@@ -665,4 +666,36 @@ test('an edit form sends only what was changed', () => {
   const shown = { name: 'Own', notes: '', meshOnly: null };
   assert.deepEqual(editedFields(shown, { name: 'Own', notes: 'on the roof', meshOnly: null }), { notes: 'on the roof' });
   assert.deepEqual(editedFields(shown, { name: '', notes: '', meshOnly: false }), { name: '', meshOnly: false });
+});
+
+// The form on the node's page, on a page of plain objects: enough to read its fields and to press Save.
+test('a name the node gave itself becomes the owner\'s by typing it in the form', async () => {
+  const before = { document: globalThis.document, Node: globalThis.Node };
+  globalThis.Node = class {};
+  class El extends globalThis.Node {
+    constructor(tag) { super(); Object.assign(this, { tag, attrs: {}, kids: [], on: {} }); }
+    setAttribute(k, v) { this.attrs[k] = v; if (k === 'value') this.value = v; }
+    append(...kids) { this.kids.push(...kids); }
+    addEventListener(name, f) { this.on[name] = f; }
+    all(tag) { return this.kids.filter((k) => k instanceof El).flatMap((k) => [...(k.tag === tag ? [k] : []), ...k.all(tag)]); }
+  }
+  globalThis.document = { createElement: (tag) => new El(tag), createTextNode: (text) => Object.assign(new El('#'), { text }) };
+  try {
+    const sent = [];
+    const svc = { rules: rulesFrom(Object.fromEntries(['cautions', 'commands', 'denylist', 'facts', 'firmware'].map((n) => [n, data(n)]))), stores: { devices: { update: async (_node, changes) => { sent.push(changes); } } } };
+    const ctx = { t: (key, v) => key + (v?.name || ''), signal: undefined };
+    const save = async (bookAt, typed) => {
+      const form = editForm(ctx, svc, { node: 'A1B2C3D4', name: 'Own', notes: '', ver: 'v1', bookAt }, () => {});
+      const [name] = form.all('input');
+      const shown = [name.value, form.all('#').some((n) => n.text === 'node.ownNameHintOwn')];
+      if (typed !== undefined) name.value = typed;
+      await form.on.submit({ preventDefault() {} });
+      return shown;
+    };
+    assert.deepEqual(await save({ name: OWN_NAME_AT }), ['', true]);
+    assert.deepEqual(await save({ name: OWN_NAME_AT }, 'Own'), ['', true]);
+    assert.deepEqual(await save({ name: UNDATED_NAME_AT }), ['Own', false]);
+    assert.deepEqual(await save({ name: UNDATED_NAME_AT }, ''), ['Own', false]);
+    assert.deepEqual(sent, [{}, { name: 'Own' }, {}, { name: '' }]);
+  } finally { Object.assign(globalThis, before); }
 });

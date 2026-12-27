@@ -165,6 +165,7 @@
   "node.allHistory": "Alla {n} resultat",
   "node.edit": "Namn och anteckningar",
   "node.nameHint": "Ditt namn på den här. Namnet nätet ser ändras med set name.",
+  "node.ownNameHint": "Noden kallar sig {name}. Skriv ett namn för att ge den ditt eget.",
   "node.regionHint": "Bara lou-19 och äldre behöver den: IATA-koden dess observatörer använder, t.ex. JKG. Behövs inte när noden kör lou-20.",
   "node.notes": "Anteckningar",
   "node.save": "Spara",
