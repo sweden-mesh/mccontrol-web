@@ -444,3 +444,15 @@ test('a read that answers with a bare code gets its meaning in words', async () 
   assert.equal(valueWords(t, 'get name', '> 0'), '');                    // a setting not in the list
   assert.equal(valueWords(t, 'set path.hash.mode 1', 'OK'), '');
 });
+
+test('`get name` tells what the node calls itself, also when the owner named it', async () => {
+  let says = 'Own\u0007 name';
+  const { stores, jobs } = await setup({ behaviour: { AAAA0001: { answer: () => ({ code: 0, reply: `> ${says}` }) } } });
+  const { node, name } = (await stores.devices.list()).find((d) => d.name);
+  await jobs.send({ command: 'get name', nodes: [node] });
+  const d = await stores.devices.get(node);
+  assert.deepEqual([d.name, d.nodeName], [name, 'Own  name']);
+  says = '\u0007';
+  await jobs.send({ command: 'get name', nodes: [node] });
+  assert.equal((await stores.devices.get(node)).nodeName, 'Own  name', 'an empty answer says nothing');
+});

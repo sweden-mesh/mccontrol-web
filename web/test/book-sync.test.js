@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { Duplex } from 'node:stream';
 import { createDeflateRaw } from 'node:zlib';
 import { memoryDb } from '../lib/store/db.js';
-import { copyStores, openStores, OWN_NAME_AT, UNDATED_NAME_AT } from '../lib/store/index.js';
+import { cleanName, copyStores, openStores, OWN_NAME_AT, UNDATED_NAME_AT } from '../lib/store/index.js';
 import { createBookSync, bookLocal } from '../lib/book/sync.js';
 import { editedFields, editForm } from '../ui/screens/node.js';
 import * as B from '../lib/protocol/book.js';
@@ -684,8 +684,8 @@ test('a name the node gave itself becomes the owner\'s by typing it in the form'
     const sent = [];
     const svc = { rules: rulesFrom(Object.fromEntries(['cautions', 'commands', 'denylist', 'facts', 'firmware'].map((n) => [n, data(n)]))), stores: { devices: { update: async (_node, changes) => { sent.push(changes); } } } };
     const ctx = { t: (key, v) => key + (v?.name || ''), signal: undefined };
-    const save = async (bookAt, typed) => {
-      const form = editForm(ctx, svc, { node: 'A1B2C3D4', name: 'Own', notes: '', ver: 'v1', bookAt }, () => {});
+    const save = async (bookAt, typed, more = {}) => {
+      const form = editForm(ctx, svc, { node: 'A1B2C3D4', name: 'Own', notes: '', ver: 'v1', bookAt, ...more }, () => {});
       const [name] = form.all('input');
       const shown = [name.value, form.all('#').some((n) => n.text === 'node.ownNameHintOwn')];
       if (typed !== undefined) name.value = typed;
@@ -697,5 +697,44 @@ test('a name the node gave itself becomes the owner\'s by typing it in the form'
     assert.deepEqual(await save({ name: UNDATED_NAME_AT }), ['Own', false]);
     assert.deepEqual(await save({ name: UNDATED_NAME_AT }, ''), ['Own', false]);
     assert.deepEqual(sent, [{}, { name: 'Own' }, {}, { name: '' }]);
+    // Listed with a number, since another node had the name: the form tells what the node says.
+    assert.deepEqual(await save({ name: OWN_NAME_AT }, undefined, { name: 'Own-2', nodeName: 'Own' }), ['', true]);
+    // Saved before that was kept: from its last message.
+    assert.deepEqual(await save({ name: OWN_NAME_AT }, undefined, { name: 'Own-2', alive: { name: 'Own\n' }, heard: { name: 'Old' } }), ['', true]);
+    assert.deepEqual(await save({ name: OWN_NAME_AT }, undefined, { name: 'Own-2', alive: null, heard: { name: 'Own' } }), ['', true]);
   } finally { Object.assign(globalThis, before); }
+});
+
+test('what the node calls itself is kept beside the name in the list, from its newest message', async () => {
+  const { stores } = browser(createFakeBroker());
+  await stores.devices.add({ node: A, key: A, region: '', name: 'Mast', notes: '' });
+  const told = async (changes) => { const d = await stores.devices.update(NODE8, changes); return [d.name, d.nodeName]; };
+  const alive = (name, sequence, boot = 1) => ({ alive: { name, boot, sequence, state: 'online' } });
+  assert.deepEqual(await told(alive('First', 1)), ['Mast', 'First']);
+  assert.deepEqual(await told({ nodeName: 'Newest' }), ['Mast', 'Newest']);              // what `get name` says after it
+  assert.deepEqual(await told(alive('First', 1)), ['Mast', 'Newest'], 'the same message read again');
+  assert.deepEqual(await told(alive('Second', 2)), ['Mast', 'Second']);
+  assert.deepEqual(await told(alive('Third', 2, 2)), ['Mast', 'Third'], 'another start of the node');
+  assert.deepEqual(await told(alive('', 3, 2)), ['Mast', 'Third'], 'a message without a name');
+  assert.deepEqual(await told(alive('\n', 4, 2)), ['Mast', 'Third'], 'nor one with nothing to read in it');
+  assert.deepEqual(await told({ alive: null }), ['Mast', 'Third']);
+  assert.deepEqual(await told(alive('1234567890123', 5, 2)), ['Mast', '1234567890123'], 'an alive has room for the whole name');
+  const heard = (name, sequence) => ({ heard: { name, boot: 5, sequence } });
+  assert.deepEqual(await told(heard('123456789012', 1)), ['Mast', '123456789012']);
+  assert.deepEqual(await told(heard('1234567890123', 2)), ['Mast', '1234567890123\u2026'], 'an announce may cut a long name');
+  assert.deepEqual(await told(heard('G\u00f6teborg-\u00e5\u00e4', 3)), ['Mast', 'G\u00f6teborg-\u00e5\u00e4\u2026'], '13 bytes in 11 letters');
+});
+
+test('a name from a node comes in without control characters', async () => {
+  const { stores } = browser(createFakeBroker());
+  const ugly = ' Ha\u0000l\nl\u202e\u2028\u001b ', clean = 'Ha l l';
+  const d = await stores.devices.add({ node: A, key: A, region: '', name: ugly, ownName: true });
+  assert.equal(d.name, clean);
+  const other = await stores.devices.add({ node: R, key: R, region: '' });
+  const got = await stores.devices.update(other.node, { name: `${ugly}2`, alive: { name: ugly, boot: 1, sequence: 1 } }, { ownName: true });
+  assert.deepEqual([got.name, got.nodeName, got.alive.name], ['Ha l l    2', clean, clean]);
+  assert.equal(cleanName('\ud83d\udc68\u200d\ud83d\udc69 \u00c5'), '\ud83d\udc68\u200d\ud83d\udc69 \u00c5', 'an emoji of several parts stays');
+  assert.deepEqual([cleanName(undefined), cleanName(null), cleanName('\n')], ['', '', '']);
+  // The owner's own text is theirs.
+  assert.equal((await stores.devices.update(NODE8, { name: 'My\tmast' })).name, 'My\tmast');
 });

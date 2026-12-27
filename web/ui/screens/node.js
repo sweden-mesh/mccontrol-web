@@ -6,7 +6,7 @@
 // here: the board's command line and HISTORY have both.
 import { h } from '../dom.js';
 import { dataChanged } from '../tiles/sources.js';   // the page's lists follow a node added, renamed or forgotten here
-import { deriveFacts, standsIn } from '../../lib/store/index.js';
+import { cleanName, deriveFacts, standsIn } from '../../lib/store/index.js';
 import { lastHeard, shortVersion } from '../../lib/jobs/overview.js';
 import { releaseFor, updateAvailable } from '../../lib/jobs/releases.js';
 import { blocker } from '../../lib/jobs/checks.js';
@@ -154,7 +154,7 @@ export function editedFields(shown, now) {
 }
 
 export function editForm(ctx, svc, device, redraw) {
-  // A name the node gave itself is told under the field: typed, it is the owner's, and an empty field changes nothing.
+  // A name the node gave itself is told under the field, as it said it last (the list may have a number after it): typed, it is the owner's, and an empty field changes nothing.
   const own = standsIn(device);
   const name = h('input', { type: 'text', value: own ? '' : device.name, autocomplete: 'off' });
   // The IATA code only the old scheme (lou-19 and older) addresses a node by: asked for nowhere
@@ -173,7 +173,7 @@ export function editForm(ctx, svc, device, redraw) {
   const out = h('p', { 'aria-live': 'polite' });
   const forget = h('button', { type: 'button', class: 'tool tool-danger' }, ctx.t('node.forget'));
   const form = h('form', { class: 'stack' },
-    field(ctx.t('nodes.name'), name, own ? ctx.t('node.ownNameHint', { name: device.name }) : ctx.t('node.nameHint')),
+    field(ctx.t('nodes.name'), name, own ? ctx.t('node.ownNameHint', { name: device.nodeName || cleanName(device.alive?.name || device.heard?.name) || device.name }) : ctx.t('node.nameHint')),
     old ? field(ctx.t('nodes.region'), region, ctx.t('node.regionHint')) : null,
     field(ctx.t('node.notes'), notes),
     field(ctx.t('node.meshOnlyLabel'), meshOnly, ctx.t('node.meshOnlyHint')),

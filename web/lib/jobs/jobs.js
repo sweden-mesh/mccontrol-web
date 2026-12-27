@@ -51,6 +51,7 @@ import {
 } from './relay.js';
 import { MESH_ROADS, advice, refusedCount, step } from './silence.js';
 import { KEEP_SECS, loadReadings } from './history.js';
+import { cleanName } from '../store/index.js';
 
 export { JobError } from './checks.js';
 
@@ -255,8 +256,9 @@ export function createJobs({
       // The node's own word on its relaying, until its next alive says it again.
       const relaying = /^set relay (off|own|any)$/.exec(command);
       if (relaying && device.alive) await stores.devices.update(device.node, { alive: { ...device.alive, relay: relaying[1] !== 'off' } });
-      if (command === 'get name' && value && !device.name) {
-        try { await stores.devices.update(device.node, { name: value.slice(0, 40) }, { ownName: true }); } catch { /* the name is taken */ }
+      if (command === 'get name' && cleanName(value)) {
+        await stores.devices.update(device.node, { nodeName: cleanName(value).slice(0, 40) });
+        if (!device.name) try { await stores.devices.update(device.node, { name: value.slice(0, 40) }, { ownName: true }); } catch { /* the name is taken */ }
       }
     }
     return event;
@@ -772,12 +774,14 @@ export function createJobs({
       throw new JobError('removed', { node: node8 }, 'the owner removed this node');
     }
     const all = await stores.devices.list();
-    const base = String(name || entry.name || '').trim();
+    const own = cleanName(nodeName);
+    const base = String(name || cleanName(entry.name)).trim();
     let chosen = base;
     for (let n = 2; chosen && all.some((d) => d.name.toLowerCase() === chosen.toLowerCase()); n += 1) chosen = `${base}-${n}`;
     const key = entry.verified === false ? null : (entry.key || null);   // never a key from a forged answer
     const added = await stores.devices.add({ node: entry.node.slice(0, 8), key, region: entry.region || '', name: chosen, notes: '',
-      ownName: base === String(nodeName || '').trim() });
+      ownName: base === own });
+    if (base && base === own) await stores.devices.update(added.node, { nodeName: own });
     if (owner && key && stores.book) await stores.book.added(key);
     if (entry.heard && key) {            // found by its announce: a node without Wi-Fi, and who heard it
       return stores.devices.update(added.node, { heard: entry.heard, catchers: entry.catchers || [], meshOnly: true,
@@ -849,7 +853,7 @@ export function createJobs({
           try { d = await stores.devices.update(d.node, changes, { ownName: true }); } catch { d = await stores.devices.update(d.node, { alive: rec }); }
         }
         entries.push({
-          node: key.slice(0, 8), key, name: fields?.name || '', version: fields?.version || '', state: rec.state,
+          node: key.slice(0, 8), key, name: cleanName(fields?.name), version: fields?.version || '', state: rec.state,
           knownAs: d ? label(d) : null, alive: rec,
         });
       }
@@ -876,7 +880,7 @@ export function createJobs({
             const heard = d.heard ? { ...d.heard, ...pick(heardRecord(d.heard, { ...d, catchers }, all)) } : d.heard;
             d = await stores.devices.update(d.node, { catchers, heard });
           }
-          entries.push({ node: key.slice(0, 8), key, name: d.heard?.name || '', version: d.heard?.version || '', state: 'heard',
+          entries.push({ node: key.slice(0, 8), key, name: cleanName(d.heard?.name), version: d.heard?.version || '', state: 'heard',
             knownAs: label(d), alive: null, heard: d.heard, catchers: d.catchers });
           continue;
         }
@@ -891,7 +895,7 @@ export function createJobs({
             try { d = await stores.devices.update(d.node, changes, { ownName: true }); } catch { d = await stores.devices.update(d.node, { heard: rec, catchers }); }
           } else rec = d.heard;                          // stale: the store holds an older one than we have
         }
-        entries.push({ node: key.slice(0, 8), key, name: e.name || '', version: e.version || '', state: 'heard',
+        entries.push({ node: key.slice(0, 8), key, name: cleanName(e.name), version: e.version || '', state: 'heard',
           knownAs: d ? label(d) : null, alive: null, heard: rec, catchers });
       }
       return entries.sort((a, b) => (a.name || a.node).toLowerCase().localeCompare((b.name || b.node).toLowerCase()));

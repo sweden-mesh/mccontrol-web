@@ -309,3 +309,16 @@ test('a name typed when a found node is added is the owner\'s, with the time now
   const cleared = await jobs.adopt({ ...found, node: 'C'.repeat(64), key: 'C'.repeat(64) }, '', { owner: true, nodeName: 'Own' });
   assert.deepEqual([cleared.name, cleared.bookAt], ['', {}]);
 });
+
+test('a found node whose name another has is listed with a number, and its own name is kept beside it', async () => {
+  const stores = openStores(memoryDb(), 'A'.repeat(64));
+  const jobs = createJobs({ stores });
+  const found = (c, name) => ({ node: c.repeat(64), key: c.repeat(64), region: '', name });
+  await jobs.adopt(found('B', 'Same'));
+  const second = await jobs.adopt(found('C', '\u0007Same'));
+  assert.deepEqual([second.name, (await stores.devices.get('CCCCCCCC')).nodeName, second.bookAt], ['Same-2', 'Same', { name: 1 }]);
+  await jobs.adopt(found('D', 'Same'), 'Other');
+  assert.equal((await stores.devices.get('DDDDDDDD')).nodeName, undefined, 'the owner named it: nothing is said of its own');
+  const long = await jobs.adopt({ ...found('E', '1234567890123'), heard: { name: '1234567890123', boot: 1, sequence: 1 } });
+  assert.deepEqual([long.name, long.nodeName], ['1234567890123', '1234567890123\u2026']);
+});

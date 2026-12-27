@@ -50,6 +50,10 @@ export const BOOK_FIELDS = Object.freeze(['name', 'ver', 'meshOnly', 'relayChoic
 export const OWN_NAME_AT = 1;
 export const UNDATED_NAME_AT = 1000000000;
 // Whether a device shows the name the node gave itself, which gives way to any the owner gives.
+// A name as a node gave it, on one row: a line break or another control character is a space. The joiner
+// that holds the parts of one emoji together stays.
+export const cleanName = (name) => String(name ?? '').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => (c === '\u200d' ? c : ' ')).trim();
+
 export const standsIn = (d) => Boolean(d.name) && d.bookAt?.name > 0 && d.bookAt.name < UNDATED_NAME_AT;
 const BOOK_STATE = 'book.state';
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -140,7 +144,7 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
       const r = String(region || '').trim() === '' && whole ? '' : validRegion(region);
       if (r === null) throw new Error('A node needs its whole public key (64 hex), or for lou-19 and older its IATA code, e.g. JKG.');
       const all = await devices.list();
-      const clean = String(name || '').trim();
+      const clean = ownName ? cleanName(name) : String(name || '').trim();
       if (all.some((d) => d.id === id)) throw new Error('That node is already in the list.');
       if (clean && all.some((d) => d.name.toLowerCase() === clean.toLowerCase())) {
         throw new Error(`A node named ${clean} already exists.`);
@@ -163,6 +167,16 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
       const existing = await devices.get(node);
       if (!existing) throw new Error('No such node.');
       const changes = { ...given };
+      if (ownName && changes.name) changes.name = cleanName(changes.name);
+      for (const kind of ['heard', 'alive']) {        // what the node calls itself, from a message not read before
+        const old = existing[kind] || {};
+        if (!changes[kind]?.name) continue;
+        const said = cleanName(changes[kind].name);
+        changes[kind] = { ...changes[kind], name: said };
+        if (!said || (changes[kind].boot === old.boot && changes[kind].sequence === old.sequence)) continue;
+        // An announce has room for 16 bytes: a name that long may be cut off, before a letter of up to four.
+        changes.nodeName = said + (kind === 'heard' && new TextEncoder().encode(said).length > 12 ? '…' : '');
+      }
       if (ownName && (existing.name || (await devices.list()).some((d) => d.id !== existing.id
         && d.name.toLowerCase() === String(changes.name || '').trim().toLowerCase()))) delete changes.name;
       const next = { ...existing, ...changes, id: existing.id, node: existing.node };
