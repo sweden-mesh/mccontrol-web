@@ -29,6 +29,7 @@ export async function refreshFleet({ stores, client, nodes = null, now = () => D
       });
       updated += 1;
     } catch (e) {
+      if (!(await stores.devices.get(d.node))) continue;   // removed during its question: nothing failed
       const left = await stores.devices.update(d.node, { fleet: null, ...(e?.code === 'unknown' ? { polled: null } : {}) });
       if (left.polled && e?.code !== 'unreachable') updated += 1; else failed += 1;
     }

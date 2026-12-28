@@ -133,3 +133,48 @@ test('facts: newest answer wins, a forged one counts for nothing, unknown reads 
   assert.equal(facts.txdelay.value, '0.5');
   assert.equal(raw.board.reply, '> Heltec V3');
 });
+
+// A database where `act` happens just before a device is saved: what another tab, or the owner, can do
+// between another job's read and its write.
+function justBeforeSaving(act) {
+  const db = memoryDb();
+  let armed = false;
+  const first = async (store) => { if (armed && store === 'devices') { armed = false; await act(openStores(db, OWNER)); } };
+  const stores = openStores({ ...db,
+    put: async (store, record) => { await first(store); return db.put(store, record); },
+    change: async (store, ...rest) => { await first(store); return db.change(store, ...rest); } }, OWNER);
+  return { stores, arm: () => { armed = true; } };
+}
+
+test('a node removed, renamed or changed just before another job saves it stays so', async () => {
+  const save = async (act, changes = { ver: 'v2' }) => {
+    const { stores, arm } = justBeforeSaving(act);
+    await stores.devices.add({ node: KEY, region: 'JKG', name: 'Meadow' });
+    arm();
+    const saved = await stores.devices.update('a1b2c3d4', changes).catch((e) => e.message);
+    return { saved, now: await stores.devices.get('A1B2C3D4') };
+  };
+  const removed = await save((s) => s.devices.remove('A1B2C3D4'));
+  assert.equal(removed.saved, 'No such node.');
+  assert.equal(removed.now ?? null, null);
+  const renamed = await save((s) => s.devices.update('A1B2C3D4', { name: 'Orchard' }));
+  assert.deepEqual([renamed.now.name, renamed.now.ver], ['Orchard', 'v2']);
+  assert.deepEqual(renamed.saved, renamed.now);
+  // Both change a book field: the later one gets the later time, or a merge would undo it.
+  const twice = await save((s) => s.devices.update('A1B2C3D4', { name: 'Orchard' }), { name: 'Brook' });
+  const once = await save(() => {}, { name: 'Brook' });
+  assert.equal(twice.now.name, 'Brook');
+  assert.ok(twice.now.bookAt.name > once.now.bookAt.name, `${twice.now.bookAt.name} ${once.now.bookAt.name}`);
+});
+
+test('a refused change saves nothing', async () => {
+  const s = openStores(memoryDb(), OWNER);
+  await s.devices.add({ node: KEY, region: 'JKG', name: 'Meadow' });
+  await s.devices.add({ node: 'E1F2A3B4', region: 'JKG', name: 'Orchard' });
+  const before = await s.devices.get('A1B2C3D4');
+  await assert.rejects(s.devices.update('A1B2C3D4', { ver: 'v2', region: 'J' }), /IATA/);
+  await assert.rejects(s.devices.update('A1B2C3D4', { ver: 'v2', name: 'orchard' }), /named/);
+  await assert.rejects(s.devices.update('F1F2F3F4', { ver: 'v2' }), /No such node/);
+  assert.deepEqual(await s.devices.get('A1B2C3D4'), before);
+  assert.equal((await s.devices.list()).length, 2);
+});

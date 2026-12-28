@@ -474,6 +474,38 @@ async function main() {
       }
       await ctx.close();
     }
+
+    // A node's address typed while the page is locked, then unlocked: closing the node, now and after
+    // another reload, comes back to the list and never leaves the page (W-96). The two #unlock entries
+    // have the same address, so the browser tells nobody of the step back between them.
+    {
+      const { ctx, page, problems } = await context('std-dark', STD_LOOKS['std-dark']);
+      problems.length = 0;
+      const seen = [];
+      const at = async (what, modal) => {
+        await wait(900);
+        const now = await page.evaluate(() => [location.href, document.querySelector('#modal[open]')?.dataset.modal || null]);
+        if (!now[0].startsWith(origin) || now[1] !== modal) seen.push(`${what}: ${now.join(' ')}`);
+      };
+      try {
+        await page.goto(`${origin}/#node/${sample}`);   // locked: the gate takes its place
+        await at('locked', 'unlock');
+        await page.reload();
+        await wait(500);
+        await unlockFake(page);
+        await at('unlocked', null);
+        await page.evaluate((n) => { location.hash = `#node/${n}`; }, sample);
+        await at('the node', 'node');
+        await page.reload();
+        await wait(500);
+        await unlockFake(page);
+        await at('unlocked again', 'node');
+        await page.click('.modal-close');
+        await at('closed', null);
+      } catch (err) { seen.push(err.message); }
+      report('a node\'s own address, locked, reloaded and closed', [...problems, ...seen]);
+      await ctx.close();
+    }
   } finally {
     await browser.close();
     server.close();

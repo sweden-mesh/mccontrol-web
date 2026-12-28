@@ -75,13 +75,19 @@ export function closeModal() {
     setTimeout(() => {
       if (!toBoard) return;
       toBoard = false;
-      history.replaceState(null, '', location.pathname + location.search);
-      hideFrame();
+      boardHere();
     }, 500);
   } else {
-    history.replaceState(null, '', location.pathname + location.search);
-    hideFrame();
+    boardHere();
   }
+}
+
+// The entry shown now becomes the board, depth 0: the next modal counts from here. A count left
+// from the entry that was closed would make a later close walk past the page's first entry (W-96).
+function boardHere() {
+  history.replaceState(null, '', location.pathname + location.search);
+  lastDepth = 0;
+  hideFrame();
 }
 
 // ui/app.js: the dialog and how to build a modal's ctx.
@@ -135,8 +141,7 @@ export function routeModal(target, { force = false } = {}) {
     // Walking back reached the modal the page was opened on: replace it with the board.
     // Whatever entry the walk reached, it ends here: the modal there is replaced with the board.
     toBoard = false;
-    history.replaceState(null, '', location.pathname + location.search);
-    hideFrame();
+    boardHere();
     return null;
   }
   const { name, args } = target;

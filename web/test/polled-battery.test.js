@@ -333,3 +333,26 @@ test('a low polled battery warns like any other reading', () => {
   const out = needsAttention([d], { now: T0, hours: 24, thresholdMv: 3500, rules });
   assert.deepEqual(out.map((x) => [x.kind, x.vars.volts]), [['battery', '3.30']]);
 });
+
+// The ordinary question about a node's status, before the one about its polled battery.
+test('a node removed during its own status question is not counted as failed, in the pass and with the button', async () => {
+  for (const down of [false, true]) {
+    const ctl = {};
+    const client = (beacon) => ({ ...beacon, findNode: async (k) => {
+      if (k === keyOf(A)) await ctl.stores.devices.remove(A);
+      if (down && k === keyOf(A)) throw Object.assign(new Error('no'), { code: 'unreachable' });
+      return beacon.findNode(k);
+    } });
+    const world = { nodes: [A, B], item: { observerId: 'obs' }, observer: { lastStatusAt: T0, firmwareVersion: 'v2' } };
+    const s = await setup(world);
+    ctl.stores = s.stores;
+    const r = createRefresh({ stores: s.stores, beacon: client(s.beacon), jobs: fakeJobs(s.stores), clock: s.clock });
+    await r.runBeacon();
+    assert.deepEqual([r.state().beacon.updated, r.state().beacon.failed, r.state().beacon.error], [1, 0, null], String(down));
+    assert.equal((await s.stores.devices.list()).length, 1);
+    const b = await setup(world);
+    ctl.stores = b.stores;
+    assert.deepEqual(await refreshFleet({ stores: b.stores, client: client(b.beacon) }), { updated: 1, failed: 0 }, String(down));
+    assert.equal((await b.device(B)).fleet.firmware, 'v2');
+  }
+});

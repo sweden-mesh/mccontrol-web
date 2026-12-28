@@ -118,11 +118,58 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
   // The time for a new value of a book field: later than the one it replaces, here or in the kept
   // book, also when that was stamped by a clock that was ahead. The larger time wins a merge, so the
   // change would be undone.
-  const bookStamp = async (key, field, mine = 0) => {
-    const { doc } = await book.state();
+  const bookStamp = async (key, field) => stampOver((await book.state()).doc, key, field);
+  const stampOver = (doc, key, field, mine = 0) => {
     const kept = Number(doc.nodes[String(key || '').toUpperCase()]?.f?.[field]?.[1]) || 0;
     return Math.max(secs(), Math.max(Number(mine) || 0, kept) + 1);
   };
+
+  // The device `existing` with the changes `given` (see devices.update), and whether the book is to be
+  // told. Not async: it runs inside the step that saves it.
+  function updated(existing, given, { fromBook, ownName, others, doc }) {
+    const changes = { ...given };
+    if (ownName && changes.name) changes.name = cleanName(changes.name);
+    for (const kind of ['heard', 'alive']) {        // what the node calls itself, from a message not read before
+      const old = existing[kind] || {};
+      if (!changes[kind]?.name) continue;
+      const said = cleanName(changes[kind].name);
+      changes[kind] = { ...changes[kind], name: said };
+      if (!said || (changes[kind].boot === old.boot && changes[kind].sequence === old.sequence)) continue;
+      // An announce has room for 16 bytes: a name that long may be cut off, before a letter of up to four.
+      changes.nodeName = said + (kind === 'heard' && new TextEncoder().encode(said).length > 12 ? '…' : '');
+    }
+    if (ownName && (existing.name || others.some((d) => d.name.toLowerCase() === String(changes.name || '').trim().toLowerCase()))) delete changes.name;
+    const next = { ...existing, ...changes, id: existing.id, node: existing.node };
+    if ('region' in changes) {
+      next.region = String(changes.region || '').trim() === '' && next.key ? '' : validRegion(changes.region);
+      if (next.region === null) throw new Error('A region is its IATA code: 2 to 8 letters or digits.');
+    }
+    if ('name' in changes) {
+      next.name = String(changes.name || '').trim();
+      if (next.name && others.some((d) => d.name.toLowerCase() === next.name.toLowerCase())) {
+        throw new Error(`A node named ${next.name} already exists.`);
+      }
+    }
+    let carried = false;
+    const at = { ...(existing.bookAt || {}) };
+    for (const f of BOOK_FIELDS) {
+      const confirmed = f === 'name' && !fromBook && next.name && standsIn(existing);   // now the owner's
+      if (!(f in changes) || (!confirmed && same(next[f], existing[f]) && fromBook?.[f] === undefined)) continue;
+      if (f === 'name' && ownName && at.name >= UNDATED_NAME_AT) { at.cleared = at.name; delete at.name; }
+      at[f] = fromBook?.[f] ?? (f === 'name' && ownName ? (Number(at[f]) || 0) + OWN_NAME_AT : stampOver(doc, existing.key, f, at[f]));
+      carried = true;
+    }
+    if (carried) next.bookAt = at;
+    if ('relayPaths' in changes && !fromBook) {   // a path dropped here stays dropped when the book has it
+      const gone = { ...(existing.relayPathsGone || {}) };
+      for (const r of Object.keys(existing.relayPaths || {})) if (!next.relayPaths?.[r]) gone[r] = secs();
+      for (const r of Object.keys(next.relayPaths || {})) delete gone[r];
+      next.relayPathsGone = gone;
+    }
+    const tell = !fromBook && Boolean(existing.key)
+      && (carried || ['relayHears', 'relayPaths'].some((f) => f in changes && !same(next[f], existing[f])));
+    return { record: stamp(next, existing), tell };
+  }
 
   // -- devices -------------------------------------------------------------------------------
 
@@ -163,53 +210,20 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
     // `ownName`: a new name is the one the node gave itself. It only fills an empty one, when no
     // other node has it, looked at here
     // and not by the caller, whose device may be from before an answer or a merge.
+    // Read, changed and saved as one step: a node removed or changed meanwhile stays so. What it is
+    // compared with, the other nodes' names and the book, is read before that step.
     async update(node, given, { fromBook = null, ownName = false } = {}) {
-      const existing = await devices.get(node);
-      if (!existing) throw new Error('No such node.');
-      const changes = { ...given };
-      if (ownName && changes.name) changes.name = cleanName(changes.name);
-      for (const kind of ['heard', 'alive']) {        // what the node calls itself, from a message not read before
-        const old = existing[kind] || {};
-        if (!changes[kind]?.name) continue;
-        const said = cleanName(changes[kind].name);
-        changes[kind] = { ...changes[kind], name: said };
-        if (!said || (changes[kind].boot === old.boot && changes[kind].sequence === old.sequence)) continue;
-        // An announce has room for 16 bytes: a name that long may be cut off, before a letter of up to four.
-        changes.nodeName = said + (kind === 'heard' && new TextEncoder().encode(said).length > 12 ? '…' : '');
-      }
-      if (ownName && (existing.name || (await devices.list()).some((d) => d.id !== existing.id
-        && d.name.toLowerCase() === String(changes.name || '').trim().toLowerCase()))) delete changes.name;
-      const next = { ...existing, ...changes, id: existing.id, node: existing.node };
-      if ('region' in changes) {
-        next.region = String(changes.region || '').trim() === '' && next.key ? '' : validRegion(changes.region);
-        if (next.region === null) throw new Error('A region is its IATA code: 2 to 8 letters or digits.');
-      }
-      if ('name' in changes) {
-        next.name = String(changes.name || '').trim();
-        const others = (await devices.list()).filter((d) => d.id !== existing.id);
-        if (next.name && others.some((d) => d.name.toLowerCase() === next.name.toLowerCase())) {
-          throw new Error(`A node named ${next.name} already exists.`);
-        }
-      }
-      let carried = false;
-      const at = { ...(existing.bookAt || {}) };
-      for (const f of BOOK_FIELDS) {
-        const confirmed = f === 'name' && !fromBook && next.name && standsIn(existing);   // now the owner's
-        if (!(f in changes) || (!confirmed && same(next[f], existing[f]) && fromBook?.[f] === undefined)) continue;
-        if (f === 'name' && ownName && at.name >= UNDATED_NAME_AT) { at.cleared = at.name; delete at.name; }
-        at[f] = fromBook?.[f] ?? (f === 'name' && ownName ? (Number(at[f]) || 0) + OWN_NAME_AT : await bookStamp(existing.key, f, at[f]));
-        carried = true;
-      }
-      if (carried) next.bookAt = at;
-      if ('relayPaths' in changes && !fromBook) {   // a path dropped here stays dropped when the book has it
-        const gone = { ...(existing.relayPathsGone || {}) };
-        for (const r of Object.keys(existing.relayPaths || {})) if (!next.relayPaths?.[r]) gone[r] = secs();
-        for (const r of Object.keys(next.relayPaths || {})) delete gone[r];
-        next.relayPathsGone = gone;
-      }
-      const record = stamp(next, existing);
-      await db.put('devices', record);
-      if (!fromBook && existing.key && (carried || ['relayHears', 'relayPaths'].some((f) => f in changes && !same(next[f], existing[f])))) bookChanged();
+      const id = String(node || '').toUpperCase();
+      const others = 'name' in given ? (await devices.list()).filter((d) => d.id !== id) : [];
+      const doc = BOOK_FIELDS.some((f) => f in given) ? (await book.state()).doc : null;
+      let tell = false;
+      const record = await db.change('devices', me, id, (existing) => {
+        if (!existing) throw new Error('No such node.');
+        const out = updated(existing, given, { fromBook, ownName, others, doc });
+        tell = out.tell;
+        return out.record;
+      });
+      if (tell) bookChanged();
       return record;
     },
 

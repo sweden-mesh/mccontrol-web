@@ -172,6 +172,7 @@ export function createRefresh({
         if (fleet.beaconId) onBeacon.push({ node: d.node, key: d.key, beaconId: fleet.beaconId });
       } catch (e) {
         if (e?.name === 'AbortError') throw e;
+        if (!(await still(d))) continue;                  // removed meanwhile, or given another key: nothing failed
         if (e?.code === 'unknown') {
           unknown += 1;
           if (d.fleet || d.polled) await stores.devices.update(d.node, { fleet: null, polled: null });
