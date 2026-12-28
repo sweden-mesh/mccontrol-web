@@ -194,6 +194,14 @@ test('discovery from alive: ours online (added by the caller), offline by its wi
   assert.equal((await stores.devices.get(N)).alive.boot, 9);
 });
 
+test('a node that is yours again is told so on the alive kept at that moment, its counter with it', async () => {
+  const { jobs, stores } = await setup({ devices: [{ node: NODE, key: NODE, region: '', name: 'mast', ver: LOU20, alive: { state: 'not-yours' } }] });
+  let read = null;
+  await jobs.send({ command: 'get name', nodes: [N], onProgress: () => { read ||= stores.devices.update(N, { alive: { state: 'not-yours', last_counter: 4000000000, boot: 77 } }); } });
+  const { alive } = await stores.devices.get(N);
+  assert.deepEqual([alive.state, alive.last_counter, alive.boot], ['online', 4000000000, 77]);
+});
+
 // The stores as a job sees them when the owner removes `node` right after the job listed the devices.
 const removedAfterList = (node) => (stores) => ({ ...stores, devices: { ...stores.devices,
   list: async () => { const all = await stores.devices.list(); await stores.devices.remove(node); return all; } } });

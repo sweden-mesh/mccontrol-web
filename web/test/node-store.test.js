@@ -21,7 +21,7 @@ import { rulesFrom } from '../lib/protocol/rules.js';
 import { TRIED, createJobs } from '../lib/jobs/jobs.js';
 import { autoRelay, DEMOTE_AFTER, rankCatchers, relayCandidates, relayMisses, routesFor } from '../lib/jobs/relay.js';
 import { ANNOUNCE_SILENT_HOURS, batteryReading, lastHeard, needsAttention } from '../lib/jobs/overview.js';
-import { createDiscovery, keepOut } from '../lib/discovery/index.js';
+import { createDiscovery, forget, hides, keepOut } from '../lib/discovery/index.js';
 import { demoPlane } from '../lib/demo/nodes.js';
 import { demoWorld, seedDemo } from '../lib/demo/world.js';
 import { demoBeacon } from '../lib/demo/beacon-world.js';
@@ -469,6 +469,35 @@ test('a node you remove stays out on this device; its entry stays in the store',
   assert.equal(await s.stores.devices.get(NODE.slice(0, 8)), undefined);
 });
 
+test('a node the owner forgets stays out: found by its announce, or kept without its key', async () => {
+  const clock = { now: () => Date.now(), setTimeout: () => 0, clearTimeout() {} };
+  const id = NODE.slice(0, 8);
+  const s = await setup({ [mcc3.nodeTopic(NODE)]: X.entry }, [{ node: id, region: 'JKG', name: 'old way' }]);
+  assert.deepEqual([hides({ key: null }), hides({ key: NODE }), hides({ key: NODE, heard: {} })], [true, false, true]);
+  await forget(s.stores, await s.stores.devices.get(id));
+  const run = await createDiscovery({ stores: s.stores, jobs: s.jobs, rules, clock }).run({ force: true });
+  assert.deepEqual([run.added, run.ignored, await s.stores.devices.get(id)], [[], 1, undefined]);
+  // one with its key is named in the owner's book instead, before it leaves the list
+  await s.stores.devices.add({ node: CATCHER, key: CATCHER, region: '' });
+  const seen = [];
+  await forget({ ...s.stores, devices: { ...s.stores.devices, remove: async (n) => { seen.push(...await s.stores.book.removedNodes()); return s.stores.devices.remove(n); } } },
+    await s.stores.devices.get(CATCHER.slice(0, 8)));
+  assert.deepEqual(seen, [CATCHER.slice(0, 8)]);
+  await Promise.all([keepOut(s.stores, 'ABCDEF01'), keepOut(s.stores, 'abcdef02'), keepOut(s.stores, id)]);
+  assert.deepEqual(await s.stores.meta.get('disc.ignored'), [id, 'ABCDEF01', 'ABCDEF02'], 'each once, none lost');
+});
+
+test('undo keeps a node out before it removes it, so a list taken in at that moment cannot add it back', async () => {
+  const clock = { now: () => Date.now(), setTimeout: () => 0, clearTimeout() {} };
+  const s = await setup({ [mcc3.nodeTopic(NODE)]: X.entry });
+  const seen = [];
+  const stores = { ...s.stores, devices: { ...s.stores.devices, remove: async (n) => { seen.push(await s.stores.meta.get('disc.ignored')); return s.stores.devices.remove(n); } } };
+  const disc = createDiscovery({ stores, jobs: s.jobs, rules, clock });
+  await disc.run({ force: true });
+  assert.equal((await disc.undo()).length, 1);
+  assert.deepEqual(seen, [[NODE.slice(0, 8)]]);
+});
+
 // -- the relay choice --------------------------------------------------------------------------
 
 const k = (c) => c.repeat(64);
@@ -553,6 +582,20 @@ test('a guest forward through a stranger\'s Observer: sealed under K_gfwd with y
   // a relay not among the catchers is refused before anything is signed
   await assert.rejects(s.jobs.send({ command: 'get name', nodes: [NODE.slice(0, 8)], road: 'relay', relay: { node: 'ABCDEF01', route: 'neighbour' } }),
     (e) => e.code === 'relayMissing' || /relayMissing/.test(JSON.stringify(e.outcomes || e)));
+});
+
+test('two guest forwards at the same moment get a counter each', async () => {
+  const other = keyFromSeed(new Uint8Array(32).fill(9)).publicKeyHex;
+  const targets = [NODE, other].map((key) => ({ node: key, key, region: '', name: key.slice(0, 4),
+    set: { ver: 'nrf52-v1.18.0-lou-21-rc-0', meshOnly: true, catchers: [row(CATCHER, { hops: 0, via: 0, snr: 5 })] } }));
+  const s = await setup({}, targets, { relays: [{ handle: handleOf('catcher'), commandKey: STRANGER, guests: true, snr: 20, targets: [] }] });
+  const relay = { node: CATCHER.slice(0, 8), route: 'neighbour' };
+  const before = Math.floor(Date.now() / 1000);
+  await Promise.all(targets.map((t) => s.jobs.send({ command: 'get name', nodes: [t.node.slice(0, 8)], road: 'relay', relay })));
+  assert.equal(s.broker.received.filter((x) => x.type === 'publish').length, 2);
+  const counters = s.broker.forwards.map((f) => f.counter);
+  assert.equal(new Set(counters).size, 2, `the counters: ${counters}`);
+  assert.ok((await s.stores.meta.get('relay.guest'))[CATCHER] > before);
 });
 
 // -- what the screens show -------------------------------------------------------------------

@@ -436,6 +436,29 @@ test('set relay off|own: the node\'s OK is its word until the next alive', async
   assert.equal((await stores.devices.get(R)).alive.relay, true, 'any (lou-21) relays too');
 });
 
+// A new alive is read while the send is on its way. What the send adds to the alive must not bring back the
+// old last_counter: with a slow clock here, the node would refuse the next command as a replay.
+const HIGH = 4000000000;
+const newAlive = (stores) => stores.devices.update(R, { alive: aliveNow({ last_counter: HIGH, boot: 77 }) });
+
+test('an alive read while the node answers "set relay off" keeps its counter and the rest of it', async () => {
+  const { jobs, stores } = await setup();
+  await jobs.send({ command: 'set relay off', nodes: [R], onProgress: () => newAlive(stores) });
+  const { alive } = await stores.devices.get(R);
+  assert.deepEqual([alive.relay, alive.last_counter, alive.boot], [false, HIGH, 77]);
+  assert.ok(await stores.devices.nextCounter(R) > HIGH);
+});
+
+test('an alive read while a relay says that it is off keeps its counter and the rest of it', async () => {
+  const { jobs, stores } = await setup({ radio: { on: false } });
+  let read = null;
+  await jobs.send({ command: 'get name', nodes: [T], road: 'relay', relay: via('neighbour'),
+    onProgress: (p) => { if (p.road === 'relay') read ||= newAlive(stores); } });   // the relay is chosen by then
+  await read;
+  const { alive } = await stores.devices.get(R);
+  assert.deepEqual([alive.relay, alive.last_counter, alive.boot], [false, HIGH, 77]);
+});
+
 test('importing history keeps a relay event and refuses a made-up one', async () => {
   const { stores } = await setup();
   const base = { at: '2026-11-20T10:00:00.000Z', command: 'ver', node: T, road: 'relay' };

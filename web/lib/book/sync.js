@@ -108,12 +108,13 @@ async function makeRoom(stores, node, got) {
   if (holder) await stores.devices.updateListed(holder.node, { name: '' }, { fromBook: { name: holder.bookAt.cleared || 0 } });
 }
 
+const only = (key, e) => ({ ...empty(), nodes: { [key]: e } });
+
 // The merged book into the stores: a listed node not here is added (named when the name is free),
 // a newer field replaces this one's, a node removed in the book is forgotten here. A node kept out
 // on this device alone (discovery's undo, keepOut) is not added back. Returns how many devices changed.
 export async function bookTake(stores, merged) {
   let took = 0;
-  const keptOut = new Set((await stores.meta.get(DISCOVERY.ignored)) || []);
   for (const [key, e] of Object.entries(merged.nodes)) {
     if (!KEY.test(key)) continue;
     const node = key.slice(0, 8);
@@ -125,7 +126,11 @@ export async function bookTake(stores, merged) {
       if (d) { await stores.devices.remove(d.node); took += 1; }
       continue;
     }
-    if (!d && keptOut.has(node)) continue;
+    if (!d && ((await stores.meta.get(DISCOVERY.ignored)) || []).includes(node)) continue;   // read now: it may be new
+    if (!d) {   // removed by the owner since `merged` was made: its removal is in the book before the node goes (forget)
+      const { doc } = await stores.book.state();
+      if (doc.nodes[key] && !listed(merge(only(key, e), only(key, doc.nodes[key])).nodes[key])) continue;
+    }
     await makeRoom(stores, node, f.name);
     all = await stores.devices.list();
     const fresh = !d;

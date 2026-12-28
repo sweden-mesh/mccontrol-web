@@ -174,10 +174,9 @@ export function createJobs({
   // The counter of the next guest forward through a stranger's relay: max(now in seconds, last + 1),
   // stored before it is sent (meta 'relay.guest': { relay KEY: last }).
   async function nextGuestCounter(relayKey, nowSecs = Math.floor(now() / 1000)) {
-    const kept = (await stores.meta.get('relay.guest')) || {};
-    const counter = Math.max(nowSecs, (Number(kept[relayKey]) || 0) + 1);
-    await stores.meta.set('relay.guest', { ...kept, [relayKey]: counter });
-    return counter;
+    const kept = await stores.meta.change('relay.guest', (was) => (
+      { ...was, [relayKey]: Math.max(nowSecs, (Number(was?.[relayKey]) || 0) + 1) }));
+    return kept[relayKey];
   }
 
   const wholeKey = (device) => {
@@ -246,7 +245,7 @@ export function createJobs({
     // A sealed answer that opens with your key over MQTT proves the node is yours again (rekeyed
     // back, or its old alive was read before its new one): do not wait for the next scan to say so.
     if (result && result.verified === true && road === 'mqtt' && device.alive?.state === 'not-yours') {
-      changes.alive = { ...device.alive, state: 'online', at: event.at };
+      changes.alive = (kept) => ({ ...kept, state: 'online', at: event.at });
     }
     await stores.devices.update(device.node, changes);
     if (result && result.ok) {
@@ -255,7 +254,7 @@ export function createJobs({
       if (command === 'ver' && value) await stores.devices.update(device.node, { ver: value.slice(0, 60) });
       // The node's own word on its relaying, until its next alive says it again.
       const relaying = /^set relay (off|own|any)$/.exec(command);
-      if (relaying && device.alive) await stores.devices.update(device.node, { alive: { ...device.alive, relay: relaying[1] !== 'off' } });
+      if (relaying && device.alive) await stores.devices.update(device.node, { alive: (kept) => ({ ...kept, relay: relaying[1] !== 'off' }) });
       if (command === 'get name' && cleanName(value)) {
         await stores.devices.update(device.node, { nodeName: cleanName(value).slice(0, 40) });
         if (!device.name) try { await stores.devices.update(device.node, { name: value.slice(0, 40) }, { ownName: true }); } catch { /* the name is taken */ }
@@ -460,7 +459,7 @@ export function createJobs({
       await stores.devices.update(device.node, { relayHears: { ...(fresh.relayHears || {}),
         [via.node]: { hears: true, snr: info.snr, at: new Date(now()).toISOString() } } });
     }
-    if (r?.name === 'off' && !via.guest && via.alive) await stores.devices.update(via.node, { alive: { ...via.alive, relay: false } });
+    if (r?.name === 'off' && !via.guest && via.alive) await stores.devices.update(via.node, { alive: (kept) => ({ ...kept, relay: false }) });
     const kept = { node: info.relay, route, status: info.status, sent: info.sent, snr: info.snr };
     // Only 'answered' and 'no-answer' say the relay sent; one that said nothing, or 'replay', may have.
     const how = r && !['answered', 'no-answer', 'replay'].includes(r.name) ? false

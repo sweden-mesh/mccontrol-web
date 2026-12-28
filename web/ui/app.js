@@ -135,13 +135,16 @@ async function start() {
 
   // What the hash names: the board alone, or a modal in front of it.
   const route = ({ force = false } = {}) => {
-    const p = parseHash(location.hash, isModal);
+    let p = parseHash(location.hash, isModal);
+    if (p.kind === 'other') {         // no modal has that name: the board, and its address (typed, or an old link)
+      history.replaceState(history.state, '', location.pathname + location.search);
+      p = { kind: 'board' };
+    }
     if (p.kind === 'legacy') {
       history.replaceState(history.state, '', p.hash || location.pathname + location.search);
       route({ force });
       return;
     }
-    if (p.kind === 'other') return;   // an in-page anchor such as #main
     if (gated()) {
       if (p.kind === 'board' || !GATE_OPEN.includes(p.name)) {
         if (p.kind === 'modal') gateReturn = location.hash;
@@ -234,6 +237,19 @@ async function start() {
   try { startBook({ t: () => t, notify }); } catch (err) { console.warn('the node book is off:', err); }
 
   addEventListener('hashchange', () => route());
+  // A link to a place in the page (the skip link, a tile's heading) goes there without an entry in the
+  // history: such an entry is no modal and no board, and Back to it went wrong (W-99).
+  document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const link = e.target.closest?.('a[href^="#"]');
+    if (!link || parseHash(link.getAttribute('href'), isModal).kind !== 'other') return;
+    e.preventDefault();
+    const place = $(link.getAttribute('href').slice(1));
+    if (!place) return;
+    if (!place.hasAttribute('tabindex')) place.tabIndex = -1;
+    place.scrollIntoView();
+    place.focus({ preventScroll: true });
+  });
   $('modal').addEventListener('cancel', (e) => { if (gated() && currentModal()?.name === 'unlock') e.preventDefault(); });
   applyGate();
   // Past the gate, back at the board: open what was asked for before it.

@@ -54,8 +54,17 @@ export const ALIVE = '*alive';       // the alive scan's entry in 'disc.runs'
 // on this device, as an undo keeps a node out.
 export async function keepOut(stores, node) {
   const id = upper(node);
-  const ignored = (await stores.meta.get(META.ignored)) || [];
-  if (!ignored.includes(id)) await stores.meta.set(META.ignored, [...ignored, id]);
+  await stores.meta.change(META.ignored, (ignored) => [...new Set([...(ignored || []), id])]);
+}
+
+// The owner forgets a node. Its removal goes in the book first (out on every client until added again), so
+// that a book being taken in at the same moment finds it there. A node found by its announce, or one kept
+// without its key, which the book cannot name, is kept out on this device (`hides`).
+export const hides = (device) => Boolean(device.heard) || !device.key;
+export async function forget(stores, device) {
+  if (hides(device)) await keepOut(stores, device.node);
+  if (device.key) await stores.book.removed(device.key);
+  await stores.devices.remove(device.node);
 }
 
 export const realClock = Object.freeze({
@@ -283,14 +292,12 @@ export function createDiscovery({
     const added = (await stores.meta.get(META.added)) || [];
     const present = new Set((await stores.devices.list()).map((d) => d.node));
     const removed = [];
+    await stores.meta.change(META.ignored, (ignored) => [...new Set([...(ignored || []), ...added.map((a) => a.node)])]);
     for (const a of added) {
       if (!present.has(a.node)) continue;
       await stores.devices.remove(a.node);
       removed.push(a);
     }
-    const ignored = new Set(await readIgnored());
-    for (const a of added) ignored.add(a.node);
-    await stores.meta.set(META.ignored, [...ignored]);
     await stores.meta.set(META.added, []);
     await refreshState(state.last ? { last: Object.freeze({ ...state.last, undone: true }) } : {});
     return removed;
@@ -299,7 +306,7 @@ export function createDiscovery({
   // Let discovery add a node removed with undo again.
   async function allow(node) {
     const id = upper(node);
-    await stores.meta.set(META.ignored, (await readIgnored()).filter((n) => n !== id));
+    await stores.meta.change(META.ignored, (ignored) => (ignored || []).filter((n) => n !== id));
   }
 
   // Repeaters in the companion's contact list that are not in the list (or kept out): candidates

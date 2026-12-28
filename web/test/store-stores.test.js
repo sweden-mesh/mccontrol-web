@@ -203,6 +203,34 @@ test('two commands at the same moment get a counter each, to the node and to its
   assert.equal(await s.devices.nextCounter('A1B2C3D4', 6000), 9001, 'above the last one the node took');
 });
 
+test('a setting changed twice at the same moment keeps both changes', async () => {
+  const s = openStores(memoryDb(), OWNER);
+  const got = await Promise.all(['a', 'b'].map((n) => s.meta.change('list', (was) => [...(was || []), n])));
+  assert.deepEqual(got.at(-1), ['a', 'b']);
+  assert.deepEqual(await s.meta.get('list'), ['a', 'b']);
+});
+
+test('one thing known of an alive is added to the alive kept at that moment', async () => {
+  const s = openStores(memoryDb(), OWNER);
+  await s.devices.add({ node: KEY, region: 'JKG' });
+  await s.devices.update('A1B2C3D4', { alive: (kept) => ({ ...kept, relay: true }) });
+  assert.deepEqual((await s.devices.get('A1B2C3D4')).alive, { relay: true }, 'none kept yet');
+  await Promise.all([s.devices.update('A1B2C3D4', { alive: { last_counter: 9000 } }), s.devices.update('A1B2C3D4', { alive: (kept) => ({ ...kept, relay: false }) })]);
+  assert.deepEqual((await s.devices.get('A1B2C3D4')).alive, { last_counter: 9000, relay: false });
+});
+
+test('the last counter a node took never goes back, whichever alive is saved last', async () => {
+  const s = openStores(memoryDb(), OWNER);
+  await s.devices.add({ node: KEY, region: 'JKG' });
+  const save = async (alive) => (await s.devices.update('A1B2C3D4', { alive })).alive;
+  assert.deepEqual(await save({ state: 'offline' }), { state: 'offline' }, 'none known: none made up');
+  await save({ state: 'online', boot: 2, last_counter: 9000 });
+  assert.deepEqual(await save({ state: 'online', boot: 1, last_counter: 5 }), { state: 'online', boot: 1, last_counter: 9000 }, 'read before the one kept');
+  assert.deepEqual(await save({ state: 'offline' }), { state: 'offline', last_counter: 9000 }, 'one that says no counter');
+  assert.equal((await save({ last_counter: 9001 })).last_counter, 9001);
+  assert.equal(await save(null), null);
+});
+
 test('two answers kept at the same moment both stay', async () => {
   const s = openStores(memoryDb(), OWNER);
   await s.devices.add({ node: KEY, region: 'JKG' });

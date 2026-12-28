@@ -12,7 +12,7 @@ import { bookTake, createBookSync, bookLocal } from '../lib/book/sync.js';
 import { editedFields, editForm } from '../ui/screens/node.js';
 import * as B from '../lib/protocol/book.js';
 import { createFakeBroker } from '../lib/demo/broker.js';
-import { createDiscovery, META } from '../lib/discovery/index.js';
+import { createDiscovery, forget, META } from '../lib/discovery/index.js';
 import { configFor } from '../lib/protocol/transport.js';
 import { keyFromSeed } from '../lib/key/handle.js';
 import { fromHex, fromUtf8, utf8 as fromUtf8Bytes } from '../lib/bytes.js';
@@ -184,6 +184,42 @@ test('a node removed here while the list from the server is taken in stays remov
   assert.equal(await bookTake(seen, { nodes: { [A]: later('v2'), [R]: later('v3') } }), 1, 'one changed, not two');
   assert.equal(await stores.devices.get(gone), undefined);
   assert.equal((await stores.devices.get(R.slice(0, 8))).ver, 'v3');
+});
+
+test('a node the owner forgets after the lists were merged is not added back; one added again elsewhere is', async () => {
+  const clock = clockAt(T0);
+  const stores = openStores(memoryDb(), OWNER, { now: clock.now });
+  await stores.devices.add({ node: A, key: A, region: '', name: 'Meadow' });
+  const merged = await bookLocal(stores);
+  clock.advance(5);
+  await forget(stores, await stores.devices.get(A.slice(0, 8)));
+  assert.equal(await bookTake(stores, merged), 0);
+  assert.equal(await stores.devices.get(A.slice(0, 8)), undefined);
+  const again = { ...merged, nodes: { [A]: { ...merged.nodes[A], added: T0 + 60 } } };   // by another client, later than the removal
+  assert.equal(await bookTake(stores, again), 1);
+  assert.equal((await stores.devices.get(A.slice(0, 8))).name, 'Meadow');
+});
+
+test('a node without its key, forgotten while an earlier one in the list is taken in, stays out until the owner adds it', async () => {
+  const stores = openStores(memoryDb(), OWNER, { now: () => T0 * 1000 });
+  const id = R.slice(0, 8);
+  await stores.devices.add({ node: id, region: 'JKG' });
+  const nodes = Object.fromEntries([A, R].map((k) => [k, { added: T0, removed: null, f: {} }]));
+  const slow = { ...stores, devices: { ...stores.devices, add: async (d) => {
+    const out = await stores.devices.add(d);
+    const bare = await stores.devices.get(id);
+    if (bare) await forget(stores, bare);          // while A is being added
+    return out;
+  } } };
+  await bookTake(slow, { nodes });
+  assert.deepEqual((await stores.devices.list()).map((d) => d.node), [A.slice(0, 8)]);
+  // added by the owner with its whole key: no longer kept out here, so a later list may bring it back
+  await stores.devices.add({ node: R, key: R, region: '' });
+  await stores.book.added(R, T0 + 10);
+  assert.deepEqual(await stores.meta.get(META.ignored), []);
+  await forget(stores, await stores.devices.get(id));
+  await bookTake(stores, { nodes: { [R]: { added: T0 + 60, removed: null, f: {} } } });
+  assert.equal((await stores.devices.get(id))?.key, R);
 });
 
 test('a node that gave its own name to another one, and is removed at that moment, does not stop the list from the server', async () => {

@@ -237,6 +237,14 @@ async function main() {
         await page.keyboard.press('Escape');
         await new Promise((ok) => setTimeout(ok, 300));
         if ((await state(page)).modal !== 'unlock') problems.push('Esc left the gate');
+        for (const how of ['typed', 'reloaded']) {   // an address that names no modal: the gate, never an empty page
+          if (how === 'typed') await page.evaluate(() => { location.hash = '#main'; }); else await page.reload({ waitUntil: 'networkidle0' });
+          await settle(page);
+          s = await state(page);
+          if (s.modal !== 'unlock' || s.hash !== '#unlock') problems.push(`#main ${how} at the gate: modal ${s.modal}, hash ${s.hash}`);
+        }
+        await page.evaluate(() => { location.hash = '#setup/key'; });   // asked for again: the reload forgot it
+        await settle(page);
         await page.click('#modal .modal-help');
         await new Promise((ok) => setTimeout(ok, 300));
         if ((await state(page)).modal !== 'help') problems.push('Help is not reachable from the gate');
@@ -339,6 +347,30 @@ async function main() {
         await page.keyboard.press('Escape');
         await expect('Esc closes to the board', null, '');
         await page.goBack().catch(() => {});
+        // W-99: a link to a place in the page moves the focus and leaves no entry, so Back, Forward and closing
+        // go where they went without it; an address that names no modal is the board.
+        await page.goto(`${origin}/`, { waitUntil: 'networkidle0' });
+        await ready(page);
+        const before = await page.evaluate(() => history.length);
+        for (const round of [1, 2]) {
+          await page.focus('#skip');
+          await page.keyboard.press('Enter');
+          await expect(`the skip link opens nothing, round ${round}`, null, '');
+          if (!(await page.evaluate(() => document.activeElement?.id === 'main'))) problems.push('the skip link did not move the focus');
+        }
+        if ((await page.evaluate(() => history.length)) !== before) problems.push('the skip link left an entry in the history');
+        await page.keyboard.type('?');
+        await expect('Help after the skip link', 'help', '#help');
+        await page.goBack();
+        await expect('Back to the board', null, '');
+        await page.goForward();
+        await expect('Forward to Help', 'help', '#help');
+        await page.click('#modal .modal-close');
+        await expect('closing it stays on the page', null, '');
+        await page.goto('about:blank');
+        await page.goto(`${origin}/#main`, { waitUntil: 'networkidle0' });
+        await ready(page);
+        await expect('an address that names no modal', null, '');
         await page.goto(`${origin}/#node/4F12F72B`, { waitUntil: 'networkidle0' });
         await ready(page);
         await expect('a link to a node opens it', 'node', '#node/4F12F72B');

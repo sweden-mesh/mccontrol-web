@@ -4,7 +4,8 @@
 //
 // The old screens had routes ("#/nodes", "#/node/<id>", "#/key"...). Links to them, bookmarks and
 // the screens' own navigate() calls still work: legacyHash() maps each onto the board or a modal.
-// A hash that is neither (an in-page anchor such as the skip link's "#main") is left alone.
+// A hash that is neither ("#main") is 'other': the shell (ui/app.js) shows the board for it, and links
+// to such a place in the page never reach the address.
 
 // Old routes whose content now lives in Setup's tabs (proposal §2.5).
 export const INTO_SETUP = Object.freeze({ key: 'key', setup: 'node', settings: 'settings', groups: 'groups', sets: 'sets' });

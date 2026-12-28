@@ -128,6 +128,10 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
   // told. Not async: it runs inside the step that saves it.
   function updated(existing, given, { fromBook, ownName, others, doc }) {
     const changes = { ...given };
+    if (typeof changes.alive === 'function') changes.alive = changes.alive(existing.alive || null);
+    // The last counter the node took never goes back, also when this alive was read before the one kept.
+    const took = Math.max(Number(existing.alive?.last_counter) || 0, Number(changes.alive?.last_counter) || 0);
+    if (changes.alive && took) changes.alive = { ...changes.alive, last_counter: took };
     if (ownName && changes.name) changes.name = cleanName(changes.name);
     for (const kind of ['heard', 'alive']) {        // what the node calls itself, from a message not read before
       const old = existing[kind] || {};
@@ -217,6 +221,8 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
     // `ownName`: a new name is the one the node gave itself. It only fills an empty one, when no
     // other node has it, looked at here
     // and not by the caller, whose device may be from before an answer or a merge.
+    // `alive` can be a function of the alive kept at that moment: a send that knows one thing of it (its
+    // state, its relaying) must not put back an older last_counter.
     // Read, changed and saved as one step: a node removed or changed meanwhile stays so. What it is
     // compared with, the other nodes' names and the book, is read before that step.
     async update(node, given, { fromBook = null, ownName = false } = {}) {
@@ -448,6 +454,10 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
       const existing = await db.get('meta', me, id);
       await db.put('meta', stamp({ id, value }, existing));
     },
+    // Read, change (`act` is not async) and save as one step, as devices.update. Returns the new value.
+    async change(id, act) {
+      return (await db.change('meta', me, id, (existing) => stamp({ id, value: act(existing?.value) }, existing))).value;
+    },
   });
 
   // -- readings: the command server's sealed history, opened (W-65g) ---------------------------
@@ -509,8 +519,10 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
     async enabled() { return (await meta.get('book.enabled')) !== false; },
     setEnabled: (on) => meta.set('book.enabled', Boolean(on)),
     // The owner added the node with this whole key (by key, or adopting a found node): listed again
-    // even after a removal. In the same second as a removal, the later act wins (added = removed + 1).
+    // even after a removal, and no longer kept out on this device (lib/discovery's META.ignored).
+    // In the same second as a removal, the later act wins (added = removed + 1).
     async added(key, t = secs()) {
+      await meta.change('disc.ignored', (ignored) => (ignored || []).filter((n) => n !== String(key).toUpperCase().slice(0, 8)));
       await book.update((state) => {
         const e = entryOf(state, key);
         e.added = Math.max(e.added || 0, t, (e.removed || 0) + 1);
