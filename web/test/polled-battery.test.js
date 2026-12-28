@@ -3,11 +3,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createRefresh } from '../lib/refresh/index.js';
+import { createRefresh, META } from '../lib/refresh/index.js';
 import { batteryReading, needsAttention } from '../lib/jobs/overview.js';
+import { refreshFleet } from '../lib/jobs/fleet.js';
 import { beaconClient, polledBattery } from '../lib/stats/beacon-client.js';
 import { batteryWords } from '../ui/screens/node-kit.js';
-import { fakeClock, fakeJobs, HOUR, memStores, MIN, T0 } from './auto-fakes.js';
+import { fakeBeacon, fakeClock, fakeJobs, HOUR, memStores, MIN, T0 } from './auto-fakes.js';
 
 const BASE = 'https://beacon.test/api/v1';
 const SOLAR = 'A1B2C3D4';
@@ -18,7 +19,7 @@ const point = (hoursAgo, batteryMv) => ({ t: T0 - hoursAgo * HOUR, readings: 1, 
 const iso = (hoursAgo) => new Date(T0 - hoursAgo * HOUR).toISOString();
 
 // A Beacon over HTTP: `telemetry[node]` is the answer (a function is called) for a node read by radio.
-async function setup({ telemetry = {}, nodes = [SOLAR], item = {}, observer = null, polledTimeoutMs } = {}) {
+async function setup({ telemetry = {}, nodes = [SOLAR], item = {}, observer = null } = {}) {
   const clock = fakeClock();
   const stores = memStores(clock);
   for (const n of nodes) await stores.devices.add({ node: n, key: keyOf(n), region: 'JKG', name: n });
@@ -37,10 +38,12 @@ async function setup({ telemetry = {}, nodes = [SOLAR], item = {}, observer = nu
     if (typeof a === 'function') return a(opts);
     return a === undefined ? { ok: false, status: 404, json: async () => ({}) } : ok(a);
   };
-  const beacon = beaconClient({ base: BASE, fetch, polledTimeoutMs });
-  const r = createRefresh({ stores, beacon, jobs: fakeJobs(stores), clock });
+  const beacon = beaconClient({ base: BASE, fetch });
+  const writes = [];                                       // what the pass stored in `polled`
+  const devices = { ...stores.devices, update: (n, c, o) => { if ('polled' in c) writes.push(n); return stores.devices.update(n, c, o); } };
+  const r = createRefresh({ stores: { ...stores, devices }, beacon, jobs: fakeJobs(stores), clock });
   const polls = () => asked.filter((x) => x.path.includes('/telemetry'));
-  return { clock, stores, r, asked, polls, world, device: (n = SOLAR) => stores.devices.get(n) };
+  return { clock, stores, beacon, writes, r, asked, polls, world, device: (n = SOLAR) => stores.devices.get(n) };
 }
 
 const ctxOf = (lang) => {
@@ -57,11 +60,11 @@ test('polledBattery: the newest point that has a battery, whatever the order', (
 test('polledBattery: missing, null, 0, future and nonsense are no reading', () => {
   for (const mv of [undefined, null, 0, -5, '3900', NaN, 1e9]) assert.equal(polledBattery(answer(point(1, mv)), T0), null, String(mv));
   assert.equal(polledBattery(answer(point(-1, 3900)), T0), null);
+  assert.equal(polledBattery(answer({ t: T0 + 5 * MIN + 1, batteryMv: 3900 }), T0), null);
   assert.deepEqual(polledBattery(answer(point(2, 3800), point(-1, 3900)), T0), { batteryMv: 3800, at: iso(2) });
   for (const t of [undefined, null, 0, '1', NaN]) assert.equal(polledBattery(answer({ t, batteryMv: 3900 }), T0), null, String(t));
-  for (const a of [null, undefined, 'x', 7, [], {}, { points: null }, { points: 'no' }, { points: { t: 1 } }, answer(), answer(null, 5)]) {
-    assert.equal(polledBattery(a, T0), null, JSON.stringify(a));
-  }
+  assert.equal(polledBattery(answer(), T0), null);
+  assert.equal(polledBattery(answer(null, 5, 'x'), T0), null);
 });
 
 test('a node with no reading of its own gets the polled one, with its age and source, in both languages', async () => {
@@ -140,39 +143,157 @@ test('each node gets its own reading', async () => {
   assert.equal((await device(RIDGE)).polled.batteryMv, 3600);
 });
 
-test('Beacon down, or failing on this one question: the last reading stays with its age, the pass goes on', async () => {
-  const bad = {
-    'not found': undefined,
-    'not JSON': () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('x'); } }),
-    unreachable: () => { throw new TypeError('fetch failed'); },
-  };
+test('a point up to 5 minutes ahead counts as now: age 0, never negative', async () => {
+  const { r, device } = await setup({ telemetry: { [SOLAR]: answer({ t: T0 + 5 * MIN, batteryMv: 3900 }) } });
+  await r.runBeacon();
+  const d = await device();
+  assert.deepEqual(d.polled, { batteryMv: 3900, at: iso(0) });
+  assert.equal(batteryWords(ctxOf('en'), d, T0), `3.90 V, ${ctxOf('en').t('node.justNow')}, read by radio, from Beacon`);
+});
+
+const A = '11111111'; const B = '22222222'; const C = '33333333';
+const three = (mv = 3900) => ({ [A]: answer(point(1, mv)), [B]: answer(point(1, mv)), [C]: answer(point(1, mv)) });
+const status = (code) => () => ({ ok: false, status: code, json: async () => ({}) });
+const says = (body) => () => ({ ok: true, status: 200, json: async () => body });
+const throwing = (err) => () => ({ ok: true, status: 200, json: async () => { throw err; } });
+const nodesOf = (polls) => polls.map((x) => x.path.slice(10, 18));
+const mvs = async (device) => Promise.all([A, B, C].map(async (n) => (await device(n)).polled?.batteryMv ?? null));
+
+test('one node whose question fails keeps its value; the nodes after it get theirs', async () => {
+  const bad = { 404: status(404), 500: status(500), 'not JSON': throwing(new SyntaxError('x')),
+    '{}': says({}), null: says(null), error: says({ error: 'busy' }), 'points is no list': says({ points: { t: 1 } }) };
   for (const [name, a] of Object.entries(bad)) {
-    const { r, device, polls, world } = await setup({ nodes: [SOLAR, RIDGE], telemetry: { [SOLAR]: answer(point(1, 3900)), [RIDGE]: answer(point(1, 3800)) } });
+    const { r, stores, device, polls } = await setup({ nodes: [A, B, C], telemetry: { ...three(), [A]: a } });
+    await stores.devices.update(A, { polled: { batteryMv: 3700, at: iso(5) } });
     await r.runBeacon();
-    world.telemetry = { [SOLAR]: a, [RIDGE]: a };
-    const before = polls().length;
-    await r.runBeacon();
-    assert.equal(polls().length - before, 1, `${name}: asked once in the pass`);
-    assert.deepEqual((await device()).polled, { batteryMv: 3900, at: iso(1) }, name);
-    assert.deepEqual([r.state().beacon.updated, r.state().beacon.failed, r.state().beacon.error], [2, 0, null], name);
-    assert.equal((await device(RIDGE)).fleet.beaconId, `id-${RIDGE}`, name);
-    world.down = true;
-    await r.runBeacon();
-    assert.equal((await device()).polled.batteryMv, 3900, name);
+    assert.deepEqual(nodesOf(polls()), [A, B, C], name);
+    assert.deepEqual(await mvs(device), [3700, 3900, 3900], name);
+    assert.equal((await device(A)).polled.at, iso(5), name);
+    assert.deepEqual([r.state().beacon.updated, r.state().beacon.failed, r.state().beacon.error], [3, 0, null], name);
   }
 });
 
-test('a Beacon that says nothing is given up on after a while', async () => {
-  const alive = setTimeout(() => {}, 5000);              // the abort timer alone does not keep node running
-  let limited = false;
-  const silent = ({ signal }) => new Promise((_, no) => { limited = Boolean(signal); signal?.addEventListener('abort', () => no(signal.reason)); if (!signal) no(new Error('no limit')); });
-  const { r, device } = await setup({ telemetry: { [SOLAR]: silent }, polledTimeoutMs: 20 });
+test('no answer or a 429 ends the questions for this pass; the next pass goes on with the next node', async () => {
+  const bad = { network: () => { throw new TypeError('fetch failed'); }, 'cut off': throwing(new TypeError('terminated')),
+    'time limit': throwing(new DOMException('late', 'TimeoutError')), 429: status(429) };
+  for (const [name, a] of Object.entries(bad)) {
+    const { r, stores, device, polls } = await setup({ nodes: [A, B, C], telemetry: { ...three(), [A]: a } });
+    await stores.devices.update(A, { polled: { batteryMv: 3700, at: iso(5) } });
+    await r.runBeacon();
+    assert.deepEqual(nodesOf(polls()), [A], name);
+    assert.deepEqual([r.state().beacon.updated, r.state().beacon.failed, r.state().beacon.error], [3, 0, null], name);
+    await r.runBeacon();
+    assert.deepEqual(nodesOf(polls()), [A, B, C, A], name);
+    assert.deepEqual(await mvs(device), [3700, 3900, 3900], name);
+  }
+});
+
+test('Beacon down: the last reading stays with its age', async () => {
+  const { r, device, world } = await setup({ telemetry: { [SOLAR]: answer(point(1, 3900)) } });
   await r.runBeacon();
+  world.down = true;
+  await r.runBeacon();
+  assert.deepEqual((await device()).polled, { batteryMv: 3900, at: iso(1) });
+});
+
+test('the questions of a pass share 30 s; the next pass goes on after the last node asked', async () => {
+  const nodes = ['11111111', '22222222', '33333333', '44444444', '55555555'];
+  const limits = [];
+  const { clock, stores, device } = await setup({ nodes });
+  const beacon = fakeBeacon(Object.fromEntries(nodes.map((n) => [n, { item: { id: `id-${n}` } }])));
+  const asked = [];
+  beacon.polled = async (id, limit) => {
+    asked.push(id.slice(3)); limits.push(limit);
+    await clock.advance(8000);                             // a slow Beacon that does answer
+    return answer(point(1, 3900));
+  };
+  const pass = () => createRefresh({ stores, beacon, jobs: fakeJobs(stores), clock }).runBeacon();   // as after a reload
+  await pass();
+  assert.deepEqual(asked, nodes.slice(0, 4));
+  assert.deepEqual(limits, [10000, 10000, 10000, 6000]);
+  assert.equal(await stores.meta.get(META.polledLast), '44444444');
+  asked.length = 0;
+  await pass();
+  assert.deepEqual(asked, ['55555555', '11111111', '22222222', '33333333']);
+  assert.equal((await device('55555555')).polled.batteryMv, 3900);
+});
+
+test('a node removed, renamed or heard from while its question is under way', async () => {
+  const during = async (act) => {
+    const ctl = {};
+    const s = await setup({ nodes: [A, B], telemetry: { [B]: answer(point(1, 3800)),
+      [A]: async () => { await act(ctl.stores); return says(answer(point(1, 3900)))(); } } });
+    ctl.stores = s.stores;
+    await s.r.runBeacon();
+    assert.deepEqual([s.r.state().beacon.updated, s.r.state().beacon.failed, s.r.state().beacon.error], [2, 0, null]);
+    assert.equal((await s.device(B)).polled.batteryMv, 3800);
+    return s.device(A);
+  };
+  assert.equal(await during((st) => st.devices.remove(A)) ?? null, null);
+  const renamed = await during((st) => st.devices.update(A, { name: 'Meadow' }));
+  assert.deepEqual([renamed.name, renamed.polled.batteryMv], ['Meadow', 3900]);
+  const own = await during((st) => st.devices.update(A, { alive: { state: 'online', at: iso(0), battery_mv: 4000 } }));
+  assert.equal(own.polled ?? null, null);
+  assert.equal(batteryReading(own).source, 'alive');
+  // Removed and added again with another key: the answer was about the node before.
+  const other = await during(async (st) => { await st.devices.remove(A); await st.devices.add({ node: A, key: `${A}${'F'.repeat(56)}`, region: 'JKG', name: 'x' }); });
+  assert.equal(other.polled ?? null, null);
+});
+
+test('a node removed between the last look and the write is no failure; a store that fails is told', async () => {
+  for (const removed of [true, false]) {
+    const { stores, beacon, clock } = await setup({ telemetry: { [SOLAR]: answer(point(1, 3900)) } });
+    const devices = { ...stores.devices, async update(n, c) {
+      if (!('polled' in c)) return stores.devices.update(n, c);
+      if (removed) { await stores.devices.remove(n); return stores.devices.update(n, c); }
+      throw new Error('disk full');
+    } };
+    const r = createRefresh({ stores: { ...stores, devices }, beacon, jobs: fakeJobs(stores), clock });
+    await r.runBeacon();
+    assert.deepEqual([r.state().beacon.failed, r.state().beacon.error], [0, removed ? null : 'disk full']);
+  }
+});
+
+test('`polled` is written only when it changes', async () => {
+  const { r, writes, world } = await setup({ telemetry: { [SOLAR]: answer() } });
+  const pass = async (...points) => { world.telemetry = { [SOLAR]: answer(...points) }; await r.runBeacon(); return writes.length; };
+  assert.equal(await pass(), 0);
+  assert.equal(await pass(point(3, 3900)), 1);
+  assert.equal(await pass(point(3, 3900)), 1);
+  assert.equal(await pass(point(3, 3800)), 2);             // the hour's average moved
+  assert.equal(await pass(point(2, 3800)), 3);
+  assert.equal(await pass(), 4);
+  assert.equal(await pass(), 4);
+});
+
+test('a question is given up on after 10 s, and a Beacon that says nothing does not hold the pass', async (t) => {
+  const real = AbortSignal.timeout.bind(AbortSignal);
+  const limits = [];
+  t.mock.method(AbortSignal, 'timeout', (ms) => { limits.push(ms); return real(20); });
+  const alive = setTimeout(() => {}, 5000);              // the abort timer alone does not keep node running
+  const silent = ({ signal }) => new Promise((_, no) => { if (!signal) no(new Error('no limit')); signal?.addEventListener('abort', () => no(signal.reason)); });
+  const { r, device, beacon } = await setup({ telemetry: { [SOLAR]: silent } });
+  await r.runBeacon();
+  await assert.rejects(beacon.polled(`id-${SOLAR}`), { code: 'unreachable', status: null });
   clearTimeout(alive);
-  assert.ok(limited, 'the question carries a time limit');
+  assert.deepEqual(limits, [10000, 10000]);
   assert.equal(r.state().running, null);
   assert.equal(r.state().beacon.updated, 1);
   assert.equal(batteryReading(await device()), null);
+});
+
+test('the button: a node with a polled battery is not "without data"; one Beacon does not know loses it', async () => {
+  const { stores, beacon, world, device } = await setup({ nodes: [SOLAR, RIDGE] });
+  await stores.devices.update(SOLAR, { polled: { batteryMv: 3900, at: iso(2) } });
+  assert.deepEqual(await refreshFleet({ stores, client: beacon }), { updated: 1, failed: 1 });
+  assert.equal((await device()).polled.batteryMv, 3900);
+  world.down = true;
+  await refreshFleet({ stores, client: beacon });
+  assert.equal((await device()).polled.batteryMv, 3900);
+  world.down = false;
+  world.item = { publicKey: 'f'.repeat(64) };
+  assert.deepEqual(await refreshFleet({ stores, client: beacon }), { updated: 0, failed: 2 });
+  assert.equal((await device()).polled, null);
 });
 
 test('a reading that is gone from Beacon is dropped', async () => {

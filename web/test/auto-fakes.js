@@ -90,7 +90,7 @@ export function fakeJobs(stores, answers = {}) {
   return jobs;
 }
 
-// A Beacon client answering from `nodes[prefix]` = { item, observer } (either may be missing).
+// A Beacon client answering from `nodes[prefix]` = { item, observer, polled } (any may be missing; `polled`: points).
 export function fakeBeacon(nodes = {}, { down = false } = {}) {
   const calls = [];
   return {
@@ -107,6 +107,11 @@ export function fakeBeacon(nodes = {}, { down = false } = {}) {
       const n = Object.values(nodes).find((v) => v.item?.observerId === oid);
       if (!n?.observer) throw Object.assign(new Error('Beacon answered 404'), { code: 'unreachable' });
       return n.observer;
+    },
+    async polled(id) {
+      calls.push(['polled', id]);
+      if (down) throw Object.assign(new Error('Beacon unreachable: offline'), { code: 'unreachable', status: null });
+      return { points: Object.values(nodes).find((v) => v.item?.id === id)?.polled || [] };
     },
   };
 }

@@ -12,7 +12,9 @@
 //
 // A node with no battery reading of its own (W-67) is also looked up in what Observers have read by
 // radio and Beacon has kept: /nodes/<Beacon id>/telemetry, stored as `polled` { batteryMv, at (ISO) }
-// or null. That only reads; it never makes anyone poll. When it fails, the rest of the pass goes on.
+// or null. That only reads; it never makes anyone poll. These questions come last in the pass and share
+// POLLED_BUDGET_MS; the next pass goes on after the last node asked ('refresh.polledLast' in the meta
+// store). No answer (network, time limit) or a 429 ends them for the pass; any failure keeps the old value.
 //
 // The daily `ver` is a signed command, so it spends one of the node's 50 commands an hour (10 before lou-20). It is
 // sent only when the key is unlocked, over MQTT (never over the mesh: that would transmit), to a
@@ -32,16 +34,17 @@
 
 import { realClock, MAX_DELAY_MS } from '../discovery/index.js';
 import { batteryReading } from '../jobs/overview.js';
-import { polledBattery } from '../stats/beacon-client.js';
+import { POLLED_TIMEOUT_MS, polledBattery } from '../stats/beacon-client.js';
 
 export const BEACON_EVERY_MS = 15 * 60 * 1000;
+export const POLLED_BUDGET_MS = 30 * 1000;
 export const VER_EVERY_MS = 24 * 60 * 60 * 1000;
 export const HEARD_WITHIN_MS = 2 * 60 * 60 * 1000;
 export const BUDGET_PER_HOUR = 10;
 export const KEEP_FOR_OWNER = 5;
 const HOUR_MS = 60 * 60 * 1000;
 
-export const META = Object.freeze({ beaconAt: 'refresh.beaconAt', verTried: 'refresh.verTried', verDue: 'refresh.verDue' });
+export const META = Object.freeze({ beaconAt: 'refresh.beaconAt', verTried: 'refresh.verTried', verDue: 'refresh.verDue', polledLast: 'refresh.polledLast' });
 
 // STATE: what the STATUS tile shows.
 //   running     'beacon' | 'ver' | null
@@ -59,6 +62,7 @@ const EMPTY = Object.freeze({
 const ms = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? t : null; };
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const label = (d) => d.name || d.node;
+const ownReading = (d) => batteryReading({ ...d, polled: null });
 
 // Beacon sends some lists as JSON text.
 function listOf(v) {
@@ -109,20 +113,49 @@ export function createRefresh({
 
   // -- Beacon ----------------------------------------------------------------------------------
 
-  // The polled battery of a node without a reading of its own. False when Beacon did not answer.
-  async function readPolled(d) {
-    let polled = null;
-    if (d.fleet?.beaconId && !batteryReading({ ...d, polled: null })) {
-      try { polled = polledBattery(await beacon.polled(d.fleet.beaconId), clock.now()); } catch { return false; }
+  // The node as it is stored now, or null when it was removed (or its key replaced) meanwhile.
+  async function still({ node, key }) {
+    const d = await stores.devices.get(node);
+    return d && d.key === key ? d : null;
+  }
+
+  async function keepPolled(who, polled) {
+    const d = await still(who);
+    if (!d) return;
+    const next = ownReading(d) ? null : polled;            // its own may have come during the question
+    if ((d.polled?.batteryMv ?? null) === (next?.batteryMv ?? null) && (d.polled?.at ?? null) === (next?.at ?? null)) return;
+    try { await stores.devices.update(who.node, { polled: next }); } catch (e) { if (await still(who)) throw e; }
+  }
+
+  // The polled battery of the nodes without a reading of their own.
+  async function polledPass(nodes) {
+    const last = (await stores.meta.get(META.polledLast)) || '';
+    const byId = [...nodes].sort((a, b) => (a.node < b.node ? -1 : 1));
+    let left = POLLED_BUDGET_MS;
+    let asked = null;
+    for (const who of [...byId.filter((n) => n.node > last), ...byId.filter((n) => n.node <= last)]) {
+      const d = await still(who);
+      if (!d) continue;
+      if (ownReading(d)) { await keepPolled(who, null); continue; }
+      if (left <= 0) continue;
+      asked = who.node;
+      const from = clock.now();
+      let answer = null;
+      try {
+        answer = await beacon.polled(who.beaconId, Math.min(POLLED_TIMEOUT_MS, left));
+      } catch (e) {
+        if (!e?.status || e.status === 429) left = 0;
+      }
+      left -= Math.max(0, clock.now() - from);
+      if (answer) await keepPolled(who, polledBattery(answer, clock.now()));
     }
-    if (polled || d.polled) await stores.devices.update(d.node, { polled });
-    return true;
+    if (asked) await stores.meta.set(META.polledLast, asked);
   }
 
   async function beaconPass() {
     const now = clock.now();
     let updated = 0; let unknown = 0; let failed = 0; let error = null;
-    let askPolled = true;                                  // not again in a pass where it failed
+    const onBeacon = [];
     const due = new Set((await stores.meta.get(META.verDue)) || []);
     for (const d of await stores.devices.list()) {
       try {
@@ -134,9 +167,9 @@ export function createRefresh({
         }
         const fleet = fleetFrom(item, observer, now);
         if (d.fleet?.firmware && fleet.firmware && d.fleet.firmware !== fleet.firmware) due.add(d.node);
-        const saved = await stores.devices.update(d.node, { fleet, observerId: oid || d.observerId || null });
+        await stores.devices.update(d.node, { fleet, observerId: oid || d.observerId || null });
         updated += 1;
-        if (askPolled) askPolled = await readPolled(saved);
+        if (fleet.beaconId) onBeacon.push({ node: d.node, key: d.key, beaconId: fleet.beaconId });
       } catch (e) {
         if (e?.name === 'AbortError') throw e;
         if (e?.code === 'unknown') {
@@ -148,6 +181,7 @@ export function createRefresh({
         }
       }
     }
+    try { await polledPass(onBeacon); } catch (e) { error ??= e?.message || String(e); }
     await stores.meta.set(META.verDue, [...due]);
     await stores.meta.set(META.beaconAt, now);
     return { lastRun: now, updated, unknown, failed, error };

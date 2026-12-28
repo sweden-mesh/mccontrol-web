@@ -28,6 +28,7 @@
 
 export const HOUR = 3600000;
 export const POLLED_TIMEOUT_MS = 10000;
+const CLOCK_SLACK_MS = 5 * 60000;
 
 // The two views: the hourly differences of the last 24 hours, and of the last 7 days summed into
 // 6-hour bars.
@@ -37,9 +38,10 @@ export const PERIODS = Object.freeze({
 });
 
 export class StatsError extends Error {
-  constructor(message, code) {
+  constructor(message, code, status = null) {
     super(message);
     this.code = code;          // 'unknown' | 'noStatus' | 'unreachable'
+    this.status = status;      // the HTTP status of an answer that was no use; null: no answer (network, time limit)
   }
 }
 
@@ -54,7 +56,7 @@ export function beaconBase(read = (url) => fetch(url).then((r) => r.json())) {
   return defaultBase;
 }
 
-export function beaconClient({ base, fetch: get = globalThis.fetch, signal, polledTimeoutMs = POLLED_TIMEOUT_MS } = {}) {
+export function beaconClient({ base, fetch: get = globalThis.fetch, signal } = {}) {
   const json = async (path, sig = signal) => {
     let res;
     try {
@@ -63,11 +65,12 @@ export function beaconClient({ base, fetch: get = globalThis.fetch, signal, poll
       if (err?.name === 'AbortError') throw err;
       throw new StatsError(`Beacon unreachable: ${err?.message || err}`, 'unreachable');
     }
-    if (!res.ok) throw new StatsError(`Beacon answered ${res.status} for ${path.split('?')[0]}`, 'unreachable');
+    if (!res.ok) throw new StatsError(`Beacon answered ${res.status} for ${path.split('?')[0]}`, 'unreachable', res.status);
     try {
       return await res.json();
-    } catch {
-      throw new StatsError(`Beacon sent something that is not JSON for ${path.split('?')[0]}`, 'unreachable');
+    } catch (err) {
+      if (err?.name !== 'SyntaxError') throw new StatsError(`Beacon unreachable: ${err.message}`, 'unreachable');
+      throw new StatsError(`Beacon sent something that is not JSON for ${path.split('?')[0]}`, 'unreachable', res.status);
     }
   };
   return Object.freeze({
@@ -96,20 +99,26 @@ export function beaconClient({ base, fetch: get = globalThis.fetch, signal, poll
     observer: (id) => json(`/observers/${encodeURIComponent(id)}`),
     telemetry: (id, range) => json(`/observers/${encodeURIComponent(id)}/telemetry?range=${range}&interval=1h`),
     // The last 7 days of what was read from the node by radio; `id` is Beacon's own id of the node.
-    polled: (id) => json(`/nodes/${encodeURIComponent(id)}/telemetry?range=168h&interval=1h`, AbortSignal.timeout(polledTimeoutMs)),
+    // An answer without its list of points is a failure, not "no readings".
+    async polled(id, limitMs = POLLED_TIMEOUT_MS) {
+      const data = await json(`/nodes/${encodeURIComponent(id)}/telemetry?range=168h&interval=1h`, AbortSignal.timeout(limitMs));
+      if (!Array.isArray(data?.points)) throw new StatsError(`Beacon sent no list of readings for ${id}`, 'unreachable', 200);
+      return data;
+    },
   });
 }
 
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 // The newest battery in a `polled` answer: { batteryMv, at (ISO) }, or null. A point without a time,
-// from the future, or without a battery (0, or more than the node's 16-bit field holds) is no reading.
+// or without a battery (0, or more than the node's 16-bit field holds) is no reading. Neither is one from
+// the future, but for a clock a little off: up to 5 minutes ahead counts as now.
 export function polledBattery(answer, now) {
-  const points = (Array.isArray(answer?.points) ? answer.points : [])
-    .filter((p) => num(p?.t) > 0 && p.t <= now && num(p.batteryMv) > 0 && p.batteryMv <= 0xffff);
+  const points = answer.points
+    .filter((p) => num(p?.t) > 0 && p.t <= now + CLOCK_SLACK_MS && num(p.batteryMv) > 0 && p.batteryMv <= 0xffff);
   if (!points.length) return null;
   const last = points.reduce((a, b) => (b.t > a.t ? b : a));
-  return { batteryMv: last.batteryMv, at: new Date(last.t).toISOString() };
+  return { batteryMv: last.batteryMv, at: new Date(Math.min(last.t, now)).toISOString() };
 }
 
 // Hourly points (running totals) -> bars of `bucket` ms from `start` to `end`: the airtime sent

@@ -129,6 +129,7 @@ export function nodeFacts(rules, device, devices = [], now = Date.now()) {
     relayPaths: Object.keys(d.relayPaths || {}).length,
     relayMisses: Object.values(d.relayMisses || {}).reduce((a, b) => a + (Number(b) || 0), 0),
     fleet: d.fleet ? { batteryMv: d.fleet.batteryMv ?? null, firmware: scrubText(d.fleet.firmware, 80), seenS: ageS(d.fleet.seen, now) } : null,
+    polled: d.polled ? { batteryMv: d.polled.batteryMv ?? null, ageS: ageS(d.polled.at, now) } : null,
     // The relay rules' own verdicts, as the screens use them: 'ok' or the reason's code.
     asRelay: safe(() => relayRefusal(rules, d, null, now)?.code ?? 'ok'),
     asTarget: safe(() => noRelayWhy(rules, devices, d, now)?.code ?? 'ok'),

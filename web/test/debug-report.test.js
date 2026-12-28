@@ -58,6 +58,8 @@ test("the tester's case: the relay rules' verdicts per node, with no key in the 
   assert.equal(fs.meshOnly, true);
   assert.equal(fs.asTarget, 'ok');
   assert.equal(fs.relayCandidates, 1);
+  assert.equal(fs.polled, null);
+  assert.deepEqual(nodeFacts(rules, { ...solar, polled: { batteryMv: 3870, at: ago(60) } }, devices, NOW).polled, { batteryMv: 3870, ageS: 3600 });
   const report = JSON.stringify(buildReport({ now: NOW, rules, devices, key: { publicKeyHex: K2 } }));
   for (const k of [K1, K2, K3]) assert.ok(!report.includes(k), 'no whole key');
   assert.ok(!report.includes(K1.slice(0, 8)), 'no node id either');
