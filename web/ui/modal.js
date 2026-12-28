@@ -85,7 +85,7 @@ export function closeModal() {
 // The entry shown now becomes the board, depth 0: the next modal counts from here. A count left
 // from the entry that was closed would make a later close walk past the page's first entry (W-96).
 function boardHere() {
-  history.replaceState(null, '', location.pathname + location.search);
+  history.replaceState({ mcDepth: 0 }, '', location.pathname + location.search);
   lastDepth = 0;
   hideFrame();
 }
@@ -103,6 +103,9 @@ export function useFrame(dialog, { ctxFor, closeLabel }) {
     closeModal();
   });
   frame = { dialog, body, bar, closeButton, ctxFor };
+  // Back and Forward between two entries with the same address (#unlock twice) change no hash, so
+  // nothing is routed: the entry's own depth is taken here.
+  addEventListener('popstate', (e) => { lastDepth = e.state?.mcDepth ?? lastDepth; });
 }
 
 export function relabelFrame(closeLabel) {

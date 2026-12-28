@@ -489,6 +489,10 @@ async function main() {
       };
       try {
         await page.goto(`${origin}/#node/${sample}`);   // locked: the gate takes its place
+        await wait(300);
+        await page.goBack();                            // the same address: no hashchange either
+        await wait(300);
+        await page.goto(`${origin}/#node/${sample}`);
         await at('locked', 'unlock');
         await page.reload();
         await wait(500);

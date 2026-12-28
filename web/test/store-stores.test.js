@@ -178,3 +178,13 @@ test('a refused change saves nothing', async () => {
   assert.deepEqual(await s.devices.get('A1B2C3D4'), before);
   assert.equal((await s.devices.list()).length, 2);
 });
+
+test('a saved node keeps when it was added and gets the time it was changed', async () => {
+  const clock = clockAt();
+  const s = openStores(memoryDb(), OWNER, { now: clock.now });
+  const added = await s.devices.add({ node: KEY, region: 'JKG' });
+  clock.tick(5000);
+  const saved = await s.devices.update('A1B2C3D4', { ver: 'v2' });
+  assert.equal(saved.created, added.created);
+  assert.equal(Date.parse(saved.updated) - Date.parse(added.updated), 5000);
+});
