@@ -105,7 +105,7 @@ async function makeRoom(stores, node, got) {
   if (!stamped(got) || typeof got[0] !== 'string' || !got[0].trim() || got[1] < UNDATED_NAME_AT) return;
   const holder = (await stores.devices.list()).find((d) => d.node !== node && standsIn(d)
     && d.name.toLowerCase() === got[0].trim().toLowerCase());
-  if (holder) await stores.devices.update(holder.node, { name: '' }, { fromBook: { name: holder.bookAt.cleared || 0 } });
+  if (holder) await stores.devices.updateListed(holder.node, { name: '' }, { fromBook: { name: holder.bookAt.cleared || 0 } });
 }
 
 // The merged book into the stores: a listed node not here is added (named when the name is free),
@@ -180,7 +180,7 @@ export async function bookTake(stores, merged) {
     }
     if (JSON.stringify(paths) !== JSON.stringify(d.relayPaths || {})) changes.relayPaths = paths;
     if (JSON.stringify(gone) !== JSON.stringify(d.relayPathsGone || {})) changes.relayPathsGone = gone;
-    if (Object.keys(changes).length) await stores.devices.update(d.node, changes, { fromBook: stamps });
+    if (Object.keys(changes).length && !(await stores.devices.updateListed(d.node, changes, { fromBook: stamps }))) continue;
     if (fresh || Object.keys(changes).length) took += 1;
   }
   return took;

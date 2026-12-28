@@ -290,7 +290,7 @@ const rules = rulesFrom(Object.fromEntries(['brokers', 'cautions', 'commands', '
 const OBSERVER21 = 'v1.18.0-lou-21-arrc-observer-0';
 const catcherAlive = () => mcc3.sealAlive(mcc3.ownerKeys(owner, CATCHER), aliveFields({ name: 'DEMO-Observer' }));
 
-async function setup(retained, devices = [], { names = {}, relays = [] } = {}) {
+async function setup(retained, devices = [], { names = {}, relays = [], onName = null, wrap = (x) => x } = {}) {
   newSession();
   const stores = openStores(memoryDb(), 'C'.repeat(64));
   for (const d of devices) {
@@ -303,8 +303,8 @@ async function setup(retained, devices = [], { names = {}, relays = [] } = {}) {
   const asked = [];
   const jobs = createJobs({
     ring: { handle: () => owner, hold: () => () => {}, touch() {}, loadSecrets: async () => ({ ...secrets }), saveSecrets: async (m) => { secrets = { ...m }; } },
-    stores, rules, brokers: data('brokers'), results: data('results'), connect: connectVia(broker), waitSecs: 1, sleep: async () => {},
-    observerName: async (key) => { asked.push(key); return names[key] ?? null; },
+    stores: wrap(stores), rules, brokers: data('brokers'), results: data('results'), connect: connectVia(broker), waitSecs: 1, sleep: async () => {},
+    observerName: async (key) => { asked.push(key); await onName?.(stores); return names[key] ?? null; },
   });
   return { stores, jobs, broker, secrets: () => secrets, asked };
 }
@@ -336,6 +336,38 @@ test('an unnamed node in the list takes the name it announced, as its own', asyn
   await jobs.discoverAlive({ waitSecs: 0.4 });
   const d = await stores.devices.get(NODE.slice(0, 8));
   assert.deepEqual([d.name, d.bookAt.name], [A1.opened.name, 1]);
+});
+
+test('an announced node removed while Beacon is asked for a name stays removed, by a new announce and by one read before', async () => {
+  const id = NODE.slice(0, 8);
+  let removing = true;
+  const retained = { [mcc3.nodeTopic(NODE)]: X.entry };
+  const { jobs, stores } = await setup(retained, [], { onName: async (st) => { if (removing) await st.devices.remove(id); } });
+  const add = () => stores.devices.add({ node: NODE, key: NODE, region: '', name: 'cabin' });
+  await add();
+  const [first] = await jobs.discoverAlive({ waitSecs: 0.4 });
+  assert.deepEqual([first.key, first.knownAs], [NODE, null], 'found, and not in the list any more');
+  assert.equal(await stores.devices.get(id), undefined);
+  // listed again and read, then the same announce with another Observer: only its list of Observers is new
+  removing = false;
+  await stores.meta.set(TRIED, {});
+  await add();
+  await jobs.discoverAlive({ waitSecs: 0.4 });
+  removing = true;
+  retained[mcc3.nodeTopic(NODE)] = entryOf(fromHex(X.signed), [...X.catchers, { key: 'D'.repeat(64), arrival: 1795000051, snr: 8, hops: 1, via: 2, list: 0 }]);
+  assert.deepEqual(await jobs.discoverAlive({ waitSecs: 0.4 }), []);
+  assert.equal(await stores.devices.get(id), undefined);
+});
+
+test('an announce whose name is refused, with the node removed before the second try, does not stop the search', async () => {
+  const wrap = (st) => { let first = true; return { ...st, devices: { ...st.devices, updateListed: async (...a) => {
+    if (!first) return st.devices.updateListed(...a);
+    first = false;
+    await st.devices.remove(NODE.slice(0, 8));
+    throw new Error('name taken');
+  } } }; };
+  const { jobs } = await setup({ [mcc3.nodeTopic(NODE)]: X.entry }, [{ node: NODE, key: NODE, region: '', name: 'cabin' }], { wrap });
+  assert.equal((await jobs.discoverAlive({ waitSecs: 0.4 }))[0].knownAs, null);
 });
 
 test('with no store (lou-20 and a command server without it) everything is as before', async () => {

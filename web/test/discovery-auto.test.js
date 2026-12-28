@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { areaByScb, areaByScope, areaLabel, areaList, iatasOf } from '../lib/discovery/areas.js';
-import { ALIVE_COOLDOWN_MS, createDiscovery, META } from '../lib/discovery/index.js';
+import { ALIVE_COOLDOWN_MS, createDiscovery, keepOut, META } from '../lib/discovery/index.js';
 import { areasTable, fakeClock, fakeJobs, HOUR, memStores, MIN, settle } from './auto-fakes.js';
 
 // `region`: an old (lou-19) node of the owner's already in the list there, so the old discovery looks there.
@@ -65,6 +65,19 @@ test("the first start runs at once in an old node's region, adds every answering
   assert.equal(s.canUndo, true);
   assert.equal(s.lastRun, s.last.at);
   assert.equal(s.nextRun, s.lastRun + ALIVE_COOLDOWN_MS);
+});
+
+test('a node removed while a search runs is not added back by it, by either kind of search', async () => {
+  const K1 = `4FD099CC${'1'.repeat(56)}`;
+  const { d, jobs, stores } = await setup({ '*alive': [{ key: K1, name: 'Mast', region: 'se-jkp' }], JKG: [{ node: 'A1B2C3D4', name: 'Meadow' }] });
+  // the answers are in, and the owner removes both nodes before the search looks at them
+  for (const [search, node] of [['discoverAlive', '4FD099CC'], ['discover', 'A1B2C3D4']]) {
+    const real = jobs[search].bind(jobs);
+    jobs[search] = async (o) => { const found = await real(o); await keepOut(stores, node); return found; };
+  }
+  const out = await d.run({ force: true });
+  assert.deepEqual([out.added.length, out.ignored, out.failed.length], [0, 2, 0]);
+  assert.deepEqual((await stores.devices.list()).map((x) => x.name), ['seed']);
 });
 
 test('at most once an hour per region, and the cooldown survives a reload', async () => {

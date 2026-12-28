@@ -171,6 +171,13 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
     return { record: stamp(next, existing), tell };
   }
 
+  // Reads the device, changes it with `act` (not async) and saves it, as one step: another job or tab
+  // comes before it or after it, never in between.
+  const oneStep = (node, act) => db.change('devices', me, String(node || '').toUpperCase(), (existing) => {
+    if (!existing) throw new Error('No such node.');
+    return act(existing);
+  });
+
   // -- devices -------------------------------------------------------------------------------
 
   const devices = Object.freeze({
@@ -217,8 +224,7 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
       const others = 'name' in given ? (await devices.list()).filter((d) => d.id !== id) : [];
       const doc = BOOK_FIELDS.some((f) => f in given) ? (await book.state()).doc : null;
       let tell = false;
-      const record = await db.change('devices', me, id, (existing) => {
-        if (!existing) throw new Error('No such node.');
+      const record = await oneStep(id, (existing) => {
         const out = updated(existing, given, { fromBook, ownName, others, doc });
         tell = out.tell;
         return out.record;
@@ -227,25 +233,30 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
       return record;
     },
 
+    // As update, or null when the node is gone: for a job that asked somebody else meanwhile.
+    async updateListed(node, changes, options) {
+      try {
+        return await devices.update(node, changes, options);
+      } catch (e) {
+        if (await devices.get(node)) throw e;
+        return null;
+      }
+    },
+
     // The mcc3 counter for the node's next command, stored before it is sent:
     // max(now in seconds, highest known + 1), the highest from what was sent and from its alive.
     async nextCounter(node, nowSecs = Math.floor(now() / 1000)) {
-      const d = await devices.get(node);
-      if (!d) throw new Error('No such node.');
-      const known = Math.max(Number(d.counter) || 0, Number(d.alive?.last_counter) || 0);
-      const counter = Math.max(nowSecs, known + 1);
-      await devices.update(node, { counter });
-      return counter;
+      return (await oneStep(node, (d) => {
+        const known = Math.max(Number(d.counter) || 0, Number(d.alive?.last_counter) || 0);
+        return stamp({ ...d, counter: Math.max(nowSecs, known + 1) }, d);
+      })).counter;
     },
 
     // The counter for the next forward through this node as a relay, stored before it is sent
     // and kept apart from its command counter: max(now in seconds, last + 1).
     async nextForwardCounter(node, nowSecs = Math.floor(now() / 1000)) {
-      const d = await devices.get(node);
-      if (!d) throw new Error('No such node.');
-      const forwardCounter = Math.max(nowSecs, (Number(d.forwardCounter) || 0) + 1);
-      await devices.update(node, { forwardCounter });
-      return forwardCounter;
+      return (await oneStep(node, (d) => stamp(
+        { ...d, forwardCounter: Math.max(nowSecs, (Number(d.forwardCounter) || 0) + 1) }, d))).forwardCounter;
     },
 
     // A forgotten node leaves its groups too.
@@ -260,11 +271,8 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
     // Keep what a node answered to a read. A refusal, a bad signature or silence is never
     // stored and clears nothing: the last good answer stays, with its age.
     async rememberRead(node, command, reply, verified = null) {
-      const existing = await devices.get(node);
-      if (!existing) throw new Error('No such node.');
       const key = String(command).split(/\s+/).filter(Boolean).join(' ');
-      const reads = { ...(existing.reads || {}), [key]: { reply, at: iso(), verified } };
-      return devices.update(node, { reads });
+      return oneStep(node, (d) => stamp({ ...d, reads: { ...(d.reads || {}), [key]: { reply, at: iso(), verified } } }, d));
     },
   });
 

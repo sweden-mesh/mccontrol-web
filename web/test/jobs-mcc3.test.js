@@ -41,7 +41,7 @@ function ring() {
   return r;
 }
 
-async function setup({ nodes = [{ handle: node, commandKey: owner.publicKeyHex }], retained = {}, devices = null, sleeps = [], random = Math.random, companion = null } = {}) {
+async function setup({ nodes = [{ handle: node, commandKey: owner.publicKeyHex }], retained = {}, devices = null, sleeps = [], random = Math.random, companion = null, wrap = (s) => s } = {}) {
   newSession();
   const stores = openStores(memoryDb(), 'C'.repeat(64));
   for (const d of devices || [{ node: NODE, key: NODE, region: '', name: 'mast', ver: LOU20 }]) {
@@ -54,7 +54,7 @@ async function setup({ nodes = [{ handle: node, commandKey: owner.publicKeyHex }
   const r = ring();
   const radio = companion ? await openCompanion(companion.link) : null;
   const jobs = createJobs({
-    ring: r, stores, rules, brokers: all.brokers, results: all.results, transport, connect: connectVia(broker), waitSecs: 1, restartSecs: 1,
+    ring: r, stores: wrap(stores), rules, brokers: all.brokers, results: all.results, transport, connect: connectVia(broker), waitSecs: 1, restartSecs: 1,
     sleep: async (ms) => { sleeps.push(ms); }, random, companion: () => radio,
   });
   return { stores, jobs, broker, transport, ring: r };
@@ -192,6 +192,47 @@ test('discovery from alive: ours online (added by the caller), offline by its wi
   await stores.devices.update(N, { alive: { ...d.alive, boot: 9 } });
   await jobs.discoverAlive({ waitSecs: 0.3 });
   assert.equal((await stores.devices.get(N)).alive.boot, 9);
+});
+
+// The stores as a job sees them when the owner removes `node` right after the job listed the devices.
+const removedAfterList = (node) => (stores) => ({ ...stores, devices: { ...stores.devices,
+  list: async () => { const all = await stores.devices.list(); await stores.devices.remove(node); return all; } } });
+
+test('a node removed while the search saves it stays removed, and the search goes on with the next one', async () => {
+  const other = otherNodeKey();
+  const OTHER = other.publicKeyHex;
+  const retained = {
+    [mcc3.aliveTopic(NODE)]: M.alive[0].payload,
+    [mcc3.aliveTopic(OTHER)]: mcc3.sealAlive(mcc3.ownerKeys(owner, OTHER), aliveFields()),
+  };
+  const devices = [{ node: NODE, key: NODE, region: '', name: 'mast', ver: LOU20 }, { node: OTHER, key: OTHER, region: '', name: 'barn', ver: LOU20 }];
+  const { jobs, stores } = await setup({ retained, devices, wrap: removedAfterList(N) });
+  const found = await jobs.discoverAlive({ waitSecs: 0.4 });
+  assert.equal(await stores.devices.get(N), undefined, 'not written back');
+  assert.equal((await stores.devices.get(OTHER.slice(0, 8))).alive.state, 'online', 'the other one is saved');
+  const by = Object.fromEntries(found.map((e) => [e.key, e]));
+  assert.deepEqual([by[NODE].knownAs, by[NODE].state], [null, 'online'], 'heard, and no longer in the list');
+  assert.equal(by[OTHER].knownAs, 'barn');
+});
+
+test('a node kept by its id alone and removed during the search does not stop it', async () => {
+  const { jobs, stores } = await setup({ retained: { [mcc3.aliveTopic(NODE)]: M.alive[0].payload },
+    devices: [{ node: N, region: 'JKG', name: 'mast' }], wrap: removedAfterList(N) });
+  const found = await jobs.discoverAlive({ waitSecs: 0.4 });
+  assert.deepEqual([found.length, found[0].knownAs], [1, null]);
+  assert.equal(await stores.devices.get(N), undefined);
+});
+
+test('a save refused for its name, with the node removed before the second try, does not stop the search', async () => {
+  const wrap = (stores) => { let first = true; return { ...stores, devices: { ...stores.devices, updateListed: async (...a) => {
+    if (!first) return stores.devices.updateListed(...a);
+    first = false;
+    await stores.devices.remove(N);
+    throw new Error('name taken');
+  } } }; };
+  const { jobs, stores } = await setup({ retained: { [mcc3.aliveTopic(NODE)]: M.alive[0].payload }, wrap });
+  assert.equal((await jobs.discoverAlive({ waitSecs: 0.4 }))[0].knownAs, null);
+  assert.equal(await stores.devices.get(N), undefined);
 });
 
 test('a device added by its whole key needs no region; an old one by id needs its IATA', async () => {

@@ -839,7 +839,7 @@ export function createJobs({
         let d = byKey.get(key) || null;
         if (!d && state === 'ours') {        // a device kept by its id alone: its alive gives the key
           const bare = devices.find((x) => x.node === key.slice(0, 8) && !x.key);
-          if (bare) d = await stores.devices.update(bare.node, { key });
+          if (bare) d = await stores.devices.updateListed(bare.node, { key });
         }
         if (state !== 'ours' && !d) continue;           // someone else's node: nothing to say
         let rec = aliveRecord(fields, ALIVE_STATES[state], at);
@@ -850,7 +850,8 @@ export function createJobs({
           const changes = { alive: rec };
           if (state === 'ours' && rec.version) changes.ver = rec.version.slice(0, 60);
           if (state === 'ours' && !d.name && rec.name) changes.name = rec.name.slice(0, 40);
-          try { d = await stores.devices.update(d.node, changes, { ownName: true }); } catch { d = await stores.devices.update(d.node, { alive: rec }); }
+          const { node } = d;                             // null when the owner removed it during the scan: found, not listed
+          try { d = await stores.devices.updateListed(node, changes, { ownName: true }); } catch { d = await stores.devices.updateListed(node, { alive: rec }); }
         }
         entries.push({
           node: key.slice(0, 8), key, name: cleanName(fields?.name), version: fields?.version || '', state: rec.state,
@@ -878,8 +879,9 @@ export function createJobs({
         if (e.again) {
           if (d && JSON.stringify(d.catchers || []) !== JSON.stringify(catchers)) {
             const heard = d.heard ? { ...d.heard, ...pick(heardRecord(d.heard, { ...d, catchers }, all)) } : d.heard;
-            d = await stores.devices.update(d.node, { catchers, heard });
+            d = await stores.devices.updateListed(d.node, { catchers, heard });
           }
+          if (!d) continue;
           entries.push({ node: key.slice(0, 8), key, name: cleanName(d.heard?.name), version: d.heard?.version || '', state: 'heard',
             knownAs: label(d), alive: null, heard: d.heard, catchers: d.catchers });
           continue;
@@ -892,7 +894,8 @@ export function createJobs({
             if (rec.version && !d.alive) changes.ver = rec.version.slice(0, 60);       // as an alive's version does
             if (!d.name && rec.name) changes.name = rec.name.slice(0, 40);        // never over a name you gave
             if (d.meshOnly !== true && d.meshOnly !== false && !d.alive) changes.meshOnly = true;   // it announced: no Wi-Fi
-            try { d = await stores.devices.update(d.node, changes, { ownName: true }); } catch { d = await stores.devices.update(d.node, { heard: rec, catchers }); }
+            const { node } = d;
+            try { d = await stores.devices.updateListed(node, changes, { ownName: true }); } catch { d = await stores.devices.updateListed(node, { heard: rec, catchers }); }
           } else rec = d.heard;                          // stale: the store holds an older one than we have
         }
         entries.push({ node: key.slice(0, 8), key, name: cleanName(e.name), version: e.version || '', state: 'heard',

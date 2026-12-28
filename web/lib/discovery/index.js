@@ -101,6 +101,9 @@ export function createDiscovery({
 
   const readRuns = async () => (await stores.meta.get(META.runs)) || {};
   const readIgnored = async () => (await stores.meta.get(META.ignored)) || [];
+  // Kept out: removed here with undo, and every node the owner removed from the book (W-42). Read when a
+  // search has its answers, not before it: the owner may remove a node while it runs.
+  const readOut = async () => new Set([...await readIgnored(), ...(stores.book ? await stores.book.removedNodes() : [])]);
 
   // The IATA codes of the list's lou-19-or-older nodes, without repeats: the only places the old
   // discovery still finds anything (lou-20 answers no broadcast).
@@ -172,8 +175,6 @@ export function createDiscovery({
     const now = clock.now();
     const { regions: list } = await regions();
     let runs = pruned(await readRuns(), now);
-    // Kept out: removed here with undo, and every node the owner removed from the book (W-42).
-    const ignored = new Set([...await readIgnored(), ...(stores.book ? await stores.book.removedNodes() : [])]);
     const outcome = { at: now, regions: [], alive: null, added: [], known: 0, ignored: 0, rejected: [], failed: [], skipped: [], undone: false };
     const inHour = () => new Set(Object.entries(runs).filter(([r, l]) => r !== ALIVE && l.some((t) => clock.now() - t < HOUR_MS)).map(([r]) => r));
 
@@ -190,6 +191,7 @@ export function createDiscovery({
         });
         const count = (s) => found.filter((e) => e.state === s).length;
         outcome.alive = { ours: count('online'), offline: count('offline'), notYours: count('not-yours') };
+        const ignored = await readOut();
         for (const e of found) {
           if (e.knownAs) { outcome.known += 1; continue; }
           if (e.state !== 'online' && e.state !== 'heard') continue;       // heard: a node without Wi-Fi that announced itself
@@ -235,6 +237,7 @@ export function createDiscovery({
         if (e?.code === 'locked') break;
         continue;
       }
+      const ignored = await readOut();
       for (const e of found) {
         if (e.knownAs) {
           outcome.known += 1;
@@ -304,7 +307,7 @@ export function createDiscovery({
   async function meshCandidates(companion) {
     if (!companion || companion.closed) return [];
     const known = new Set((await stores.devices.list()).map((d) => d.node));
-    const ignored = new Set([...await readIgnored(), ...(stores.book ? await stores.book.removedNodes() : [])]);
+    const ignored = await readOut();
     return (await companion.contacts())
       .filter((c) => c.type === 2 && /^[0-9A-F]{64}$/.test(c.publicKey))
       .map((c) => ({ node: c.publicKey.slice(0, 8), key: c.publicKey, name: c.name, hops: c.hops, source: 'companion' }))

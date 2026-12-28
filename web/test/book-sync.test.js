@@ -8,7 +8,7 @@ import { Duplex } from 'node:stream';
 import { createDeflateRaw } from 'node:zlib';
 import { memoryDb } from '../lib/store/db.js';
 import { cleanName, copyStores, openStores, OWN_NAME_AT, UNDATED_NAME_AT } from '../lib/store/index.js';
-import { createBookSync, bookLocal } from '../lib/book/sync.js';
+import { bookTake, createBookSync, bookLocal } from '../lib/book/sync.js';
 import { editedFields, editForm } from '../ui/screens/node.js';
 import * as B from '../lib/protocol/book.js';
 import { createFakeBroker } from '../lib/demo/broker.js';
@@ -170,6 +170,32 @@ test('a removed node stays out, heard again or not, until the owner adds it back
   one.clock.advance(1000);
   await one.sync.run();
   assert.ok(await one.stores.devices.get(A.slice(0, 8)), 'back in the first browser');
+});
+
+test('a node removed here while the list from the server is taken in stays removed, and the next one is still taken', async () => {
+  const stores = openStores(memoryDb(), OWNER, { now: () => T0 * 1000 });
+  for (const [node, name] of [[A, 'Meadow'], [R, 'Ridge']]) await stores.devices.add({ node, key: node, region: '', name });
+  const gone = A.slice(0, 8);
+  const later = (ver) => ({ added: T0, removed: null, f: { ver: [ver, T0 + 60] } });
+  // The owner removes the node after the list was read: every look at the list still shows it.
+  const kept = await stores.devices.list();
+  await stores.devices.remove(gone);
+  const seen = { ...stores, devices: { ...stores.devices, list: async () => kept } };
+  assert.equal(await bookTake(seen, { nodes: { [A]: later('v2'), [R]: later('v3') } }), 1, 'one changed, not two');
+  assert.equal(await stores.devices.get(gone), undefined);
+  assert.equal((await stores.devices.get(R.slice(0, 8))).ver, 'v3');
+});
+
+test('a node that gave its own name to another one, and is removed at that moment, does not stop the list from the server', async () => {
+  const stores = openStores(memoryDb(), OWNER, { now: () => T0 * 1000 });
+  await stores.devices.add({ node: A, key: A, region: '', name: 'Ridge', bookAt: { name: OWN_NAME_AT } });
+  await stores.devices.add({ node: R, key: R, region: '' });
+  const kept = await stores.devices.list();
+  await stores.devices.remove(A.slice(0, 8));
+  const seen = { ...stores, devices: { ...stores.devices, list: async () => kept } };
+  await bookTake(seen, { nodes: { [R]: { added: T0, removed: null, f: { name: ['Ridge', T0 + 60], ver: ['v3', T0 + 60] } } } });
+  assert.equal(await stores.devices.get(A.slice(0, 8)), undefined);
+  assert.equal((await stores.devices.get(R.slice(0, 8))).ver, 'v3');
 });
 
 test('switching off clears the server copy with an empty retained message, then reads and writes nothing', async () => {

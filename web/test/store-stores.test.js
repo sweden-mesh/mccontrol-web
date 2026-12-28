@@ -188,3 +188,37 @@ test('a saved node keeps when it was added and gets the time it was changed', as
   assert.equal(saved.created, added.created);
   assert.equal(Date.parse(saved.updated) - Date.parse(added.updated), 5000);
 });
+
+test('two commands at the same moment get a counter each, to the node and to its relay', async () => {
+  const s = openStores(memoryDb(), OWNER);
+  await s.devices.add({ node: KEY, region: 'JKG' });
+  for (const [take, field] of [['nextCounter', 'counter'], ['nextForwardCounter', 'forwardCounter']]) {
+    const got = await Promise.all([1, 2, 3].map(() => s.devices[take]('A1B2C3D4', 1000)));
+    assert.deepEqual(got.sort(), [1000, 1001, 1002], take);
+    assert.equal((await s.devices.get('A1B2C3D4'))[field], 1002);
+    assert.equal(await s.devices[take]('A1B2C3D4', 5000), 5000, 'the clock is ahead again');
+    await assert.rejects(s.devices[take]('FFFFFFFF', 1000), /No such node/);
+  }
+  await s.devices.update('A1B2C3D4', { alive: { last_counter: 9000 } });
+  assert.equal(await s.devices.nextCounter('A1B2C3D4', 6000), 9001, 'above the last one the node took');
+});
+
+test('two answers kept at the same moment both stay', async () => {
+  const s = openStores(memoryDb(), OWNER);
+  await s.devices.add({ node: KEY, region: 'JKG' });
+  await Promise.all([s.devices.rememberRead('A1B2C3D4', 'ver', '> v1', true), s.devices.rememberRead('A1B2C3D4', 'get  name', '> Mast', false)]);
+  const { reads } = await s.devices.get('A1B2C3D4');
+  assert.deepEqual([reads.ver.reply, reads.ver.verified, reads['get name'].reply, reads['get name'].verified], ['> v1', true, '> Mast', false]);
+  await assert.rejects(s.devices.rememberRead('FFFFFFFF', 'ver', '> v1', true), /No such node/);
+});
+
+test('updateListed: a node that is gone gives null, and any other fault is still told', async () => {
+  const s = openStores(memoryDb(), OWNER);
+  await s.devices.add({ node: KEY, region: 'JKG', name: 'Mast' });
+  await s.devices.add({ node: 'B'.repeat(64), region: 'JKG', name: 'Barn' });
+  assert.equal((await s.devices.updateListed('A1B2C3D4', { ver: 'v2' })).ver, 'v2');
+  await assert.rejects(s.devices.updateListed('A1B2C3D4', { name: 'Barn' }));
+  await s.devices.remove('A1B2C3D4');
+  assert.equal(await s.devices.updateListed('A1B2C3D4', { ver: 'v3' }), null);
+  assert.equal(await s.devices.get('A1B2C3D4'), undefined);
+});
