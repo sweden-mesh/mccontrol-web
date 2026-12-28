@@ -345,8 +345,7 @@ test('an announced node removed while Beacon is asked for a name stays removed, 
   const { jobs, stores } = await setup(retained, [], { onName: async (st) => { if (removing) await st.devices.remove(id); } });
   const add = () => stores.devices.add({ node: NODE, key: NODE, region: '', name: 'cabin' });
   await add();
-  const [first] = await jobs.discoverAlive({ waitSecs: 0.4 });
-  assert.deepEqual([first.key, first.knownAs], [NODE, null], 'found, and not in the list any more');
+  assert.deepEqual(await jobs.discoverAlive({ waitSecs: 0.4 }), [], 'not offered as a new node');
   assert.equal(await stores.devices.get(id), undefined);
   // listed again and read, then the same announce with another Observer: only its list of Observers is new
   removing = false;
@@ -367,7 +366,7 @@ test('an announce whose name is refused, with the node removed before the second
     throw new Error('name taken');
   } } }; };
   const { jobs } = await setup({ [mcc3.nodeTopic(NODE)]: X.entry }, [{ node: NODE, key: NODE, region: '', name: 'cabin' }], { wrap });
-  assert.equal((await jobs.discoverAlive({ waitSecs: 0.4 }))[0].knownAs, null);
+  assert.deepEqual(await jobs.discoverAlive({ waitSecs: 0.4 }), []);
 });
 
 test('with no store (lou-20 and a command server without it) everything is as before', async () => {

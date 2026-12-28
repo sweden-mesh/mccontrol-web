@@ -210,16 +210,13 @@ test('a node removed while the search saves it stays removed, and the search goe
   const found = await jobs.discoverAlive({ waitSecs: 0.4 });
   assert.equal(await stores.devices.get(N), undefined, 'not written back');
   assert.equal((await stores.devices.get(OTHER.slice(0, 8))).alive.state, 'online', 'the other one is saved');
-  const by = Object.fromEntries(found.map((e) => [e.key, e]));
-  assert.deepEqual([by[NODE].knownAs, by[NODE].state], [null, 'online'], 'heard, and no longer in the list');
-  assert.equal(by[OTHER].knownAs, 'barn');
+  assert.deepEqual(found.map((e) => [e.key, e.knownAs]), [[OTHER, 'barn']], 'not offered as a new node, or discovery would add it back');
 });
 
 test('a node kept by its id alone and removed during the search does not stop it', async () => {
   const { jobs, stores } = await setup({ retained: { [mcc3.aliveTopic(NODE)]: M.alive[0].payload },
     devices: [{ node: N, region: 'JKG', name: 'mast' }], wrap: removedAfterList(N) });
-  const found = await jobs.discoverAlive({ waitSecs: 0.4 });
-  assert.deepEqual([found.length, found[0].knownAs], [1, null]);
+  assert.deepEqual(await jobs.discoverAlive({ waitSecs: 0.4 }), []);
   assert.equal(await stores.devices.get(N), undefined);
 });
 
@@ -231,7 +228,7 @@ test('a save refused for its name, with the node removed before the second try, 
     throw new Error('name taken');
   } } }; };
   const { jobs, stores } = await setup({ retained: { [mcc3.aliveTopic(NODE)]: M.alive[0].payload }, wrap });
-  assert.equal((await jobs.discoverAlive({ waitSecs: 0.4 }))[0].knownAs, null);
+  assert.deepEqual(await jobs.discoverAlive({ waitSecs: 0.4 }), []);
   assert.equal(await stores.devices.get(N), undefined);
 });
 

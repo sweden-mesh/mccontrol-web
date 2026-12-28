@@ -29,7 +29,7 @@ const A = `AAAA0001${'1'.repeat(56)}`;
 const B = `BBBB0002${'2'.repeat(56)}`;
 const C = `CCCC0003${'3'.repeat(56)}`;
 
-async function setup({ behaviour = null, ring = fakeRing(), jobsRules = rules } = {}) {
+async function setup({ behaviour = null, ring = fakeRing(), jobsRules = rules, wrap = (s) => s } = {}) {
   const stores = openStores(memoryDb(), OWNER, { defaultSets: all.brokers.default_sets });
   await stores.devices.add({ node: A, key: A, region: 'JKG', name: 'alpha' });
   await stores.devices.add({ node: B, key: B, region: 'JKG', name: 'bravo' });
@@ -39,7 +39,7 @@ async function setup({ behaviour = null, ring = fakeRing(), jobsRules = rules } 
   const transport = fakeTransport(behaviour || {
     AAAA0001: { ver: LOU18, name: 'alpha' }, BBBB0002: { ver: AR10 }, CCCC0003: { ver: LOU18, name: 'charlie' },
   });
-  const jobs = createJobs({ ring, stores, rules: jobsRules, brokers: all.brokers, results: all.results, transport,
+  const jobs = createJobs({ ring, stores: wrap(stores), rules: jobsRules, brokers: all.brokers, results: all.results, transport,
     sleep: async () => {} });
   return { stores, transport, jobs, ring };
 }
@@ -206,6 +206,17 @@ test('discover marks known nodes, learns whole keys, reads names; adopt avoids a
   assert.equal(added.name, 'bravo-2');
   assert.equal(added.region, 'GOT');
   await assert.rejects(jobs.discover({ region: 'x' }), (e) => e.code === 'badRegion');
+});
+
+test('a node kept by its id and removed right after the list was read does not stop the old search, and is not a new node', async () => {
+  const wrap = (st) => ({ ...st, devices: { ...st.devices,
+    list: async () => { const all = await st.devices.list(); await st.devices.remove('CCCC0003'); return all; } } });
+  const { stores, jobs } = await setup({ wrap, behaviour: {
+    CCCC0003: { region: 'GOT', key: C, ver: LOU18, name: 'charlie' }, DDDD0004: { region: 'GOT', name: 'delta', ver: LOU18 },
+  } });
+  const found = await jobs.discover({ region: 'GOT' });
+  assert.deepEqual(found.map((f) => [f.node, f.knownAs]), [['CCCC0003', 'charlie'], ['DDDD0004', null]]);
+  assert.equal(await stores.devices.get('CCCC0003'), undefined);
 });
 
 test('refresh reads name and version: an unnamed node takes its own name', async () => {

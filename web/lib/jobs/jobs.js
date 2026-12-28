@@ -690,7 +690,7 @@ export function createJobs({
         let keyChanged = false;
         if (mine && e.key && mine.key !== e.key) {
           if (mine.key) keyChanged = true;
-          else if (e.verified !== false) await stores.devices.update(e.node, { key: e.key });
+          else if (e.verified !== false) await stores.devices.updateListed(e.node, { key: e.key });
         }
         entries.push({ ...e, keyChanged, knownAs: mine ? label(mine) : null, name: '' });
       }
@@ -839,7 +839,7 @@ export function createJobs({
         let d = byKey.get(key) || null;
         if (!d && state === 'ours') {        // a device kept by its id alone: its alive gives the key
           const bare = devices.find((x) => x.node === key.slice(0, 8) && !x.key);
-          if (bare) d = await stores.devices.updateListed(bare.node, { key });
+          if (bare && !(d = await stores.devices.updateListed(bare.node, { key }))) continue;   // removed during the scan: not found again
         }
         if (state !== 'ours' && !d) continue;           // someone else's node: nothing to say
         let rec = aliveRecord(fields, ALIVE_STATES[state], at);
@@ -850,8 +850,9 @@ export function createJobs({
           const changes = { alive: rec };
           if (state === 'ours' && rec.version) changes.ver = rec.version.slice(0, 60);
           if (state === 'ours' && !d.name && rec.name) changes.name = rec.name.slice(0, 40);
-          const { node } = d;                             // null when the owner removed it during the scan: found, not listed
+          const { node } = d;
           try { d = await stores.devices.updateListed(node, changes, { ownName: true }); } catch { d = await stores.devices.updateListed(node, { alive: rec }); }
+          if (!d) continue;                               // removed during the scan, as above
         }
         entries.push({
           node: key.slice(0, 8), key, name: cleanName(fields?.name), version: fields?.version || '', state: rec.state,
@@ -896,6 +897,7 @@ export function createJobs({
             if (d.meshOnly !== true && d.meshOnly !== false && !d.alive) changes.meshOnly = true;   // it announced: no Wi-Fi
             const { node } = d;
             try { d = await stores.devices.updateListed(node, changes, { ownName: true }); } catch { d = await stores.devices.updateListed(node, { heard: rec, catchers }); }
+            if (!d) continue;                             // removed during the scan, as above
           } else rec = d.heard;                          // stale: the store holds an older one than we have
         }
         entries.push({ node: key.slice(0, 8), key, name: cleanName(e.name), version: e.version || '', state: 'heard',
