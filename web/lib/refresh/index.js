@@ -10,6 +10,10 @@
 // A node Beacon does not know has its fleet cleared (nothing stale); when Beacon cannot be
 // reached the old values stay, with their age.
 //
+// A node with no battery reading of its own (W-67) is also looked up in what Observers have read by
+// radio and Beacon has kept: /nodes/<Beacon id>/telemetry, stored as `polled` { batteryMv, at (ISO) }
+// or null. That only reads; it never makes anyone poll. When it fails, the rest of the pass goes on.
+//
 // The daily `ver` is a signed command, so it spends one of the node's 50 commands an hour (10 before lou-20). It is
 // sent only when the key is unlocked, over MQTT (never over the mesh: that would transmit), to a
 // node that is not mesh-only, that was heard on MQTT in the last HEARD_WITHIN_MS (Beacon's status
@@ -27,6 +31,8 @@
 //   r.runBeacon({ force }), r.runVer({ force }), r.runNow()   (runNow: Beacon, then `ver` where due)
 
 import { realClock, MAX_DELAY_MS } from '../discovery/index.js';
+import { batteryReading } from '../jobs/overview.js';
+import { polledBattery } from '../stats/beacon-client.js';
 
 export const BEACON_EVERY_MS = 15 * 60 * 1000;
 export const VER_EVERY_MS = 24 * 60 * 60 * 1000;
@@ -103,9 +109,20 @@ export function createRefresh({
 
   // -- Beacon ----------------------------------------------------------------------------------
 
+  // The polled battery of a node without a reading of its own. False when Beacon did not answer.
+  async function readPolled(d) {
+    let polled = null;
+    if (d.fleet?.beaconId && !batteryReading({ ...d, polled: null })) {
+      try { polled = polledBattery(await beacon.polled(d.fleet.beaconId), clock.now()); } catch { return false; }
+    }
+    if (polled || d.polled) await stores.devices.update(d.node, { polled });
+    return true;
+  }
+
   async function beaconPass() {
     const now = clock.now();
     let updated = 0; let unknown = 0; let failed = 0; let error = null;
+    let askPolled = true;                                  // not again in a pass where it failed
     const due = new Set((await stores.meta.get(META.verDue)) || []);
     for (const d of await stores.devices.list()) {
       try {
@@ -117,13 +134,14 @@ export function createRefresh({
         }
         const fleet = fleetFrom(item, observer, now);
         if (d.fleet?.firmware && fleet.firmware && d.fleet.firmware !== fleet.firmware) due.add(d.node);
-        await stores.devices.update(d.node, { fleet, observerId: oid || d.observerId || null });
+        const saved = await stores.devices.update(d.node, { fleet, observerId: oid || d.observerId || null });
         updated += 1;
+        if (askPolled) askPolled = await readPolled(saved);
       } catch (e) {
         if (e?.name === 'AbortError') throw e;
         if (e?.code === 'unknown') {
           unknown += 1;
-          if (d.fleet) await stores.devices.update(d.node, { fleet: null });
+          if (d.fleet || d.polled) await stores.devices.update(d.node, { fleet: null, polled: null });
         } else {
           failed += 1;
           error = e?.message || String(e);

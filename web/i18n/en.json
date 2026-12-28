@@ -141,6 +141,7 @@
   "battery.na": "Not available",
   "battery.heardBy": "heard by {name}",
   "battery.fromBeacon": "from Beacon",
+  "battery.fromPolled": "read by radio, from Beacon",
   "heard.byAgo": "heard by {name} {age}",
   "heard.tip": "Its announce over the mesh: SNR {snr} dB, {hops} hops.",
   "heard.atRead": "The node that heard it had no clock set, so the time is when this page read it.",

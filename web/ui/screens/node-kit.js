@@ -265,7 +265,8 @@ export function batteryWords(ctx, device, now = Date.now()) {
   return [voltsText(b.mv), b.at === null ? null : ago(ctx, b.at, now),
     b.source === 'heard' ? ctx.t('battery.heardBy', { name: b.byName || b.by })
       : b.source === 'sensors' ? ctx.t('battery.fromSensors')
-        : b.source === 'alive' ? ctx.t('battery.fromAlive') : ctx.t('battery.fromBeacon')].filter(Boolean).join(', ');
+        : b.source === 'alive' ? ctx.t('battery.fromAlive')
+          : b.source === 'polled' ? ctx.t('battery.fromPolled') : ctx.t('battery.fromBeacon')].filter(Boolean).join(', ');
 }
 
 // "heard by DEMO-Ekbacken 9 hr. ago" for a node without Wi-Fi whose announce one of your Observer

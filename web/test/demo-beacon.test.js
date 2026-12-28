@@ -45,6 +45,11 @@ test('the offline node\'s points stop when it did; a mesh-only node is no observ
   assert.equal(demoBeacon(world, `/nodes?pubkeyPrefix=${mesh.node}`, NOW).items[0].isObserver, false);
 });
 
+test('nobody polls the demo\'s nodes: the question gets an empty answer, not an error', async () => {
+  const mesh = world.nodes.find((x) => x.kind === 'mesh');
+  assert.deepEqual((await client.polled(mesh.beaconId)).points, []);
+});
+
 test('the area list for the map and a node\'s neighbours', async () => {
   const area = demoBeacon(world, `/nodes?iatas=${DEMO_IATA}&neighbors=true&limit=1000`, NOW);
   assert.ok(area.items.length > world.nodes.length);

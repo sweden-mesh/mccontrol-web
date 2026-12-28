@@ -16,11 +16,18 @@
 //                                            (running totals since boot). The 6h interval returns
 //                                            per-bucket sums instead, so it is not used: the 7-day
 //                                            view adds the hourly differences up itself.
+//   GET /nodes/<id>/telemetry?range=168h&interval=1h
+//                                            what an Observer read from the node by radio (polling):
+//                                            points[]: t (the hour's start), batteryMv (left out when
+//                                            not reported); no points when nobody polls the node.
+//                                            From beacon-docs' api-contract.md, 2026-12-28; only the
+//                                            empty answer has been seen (Beacon 2.3.5, nobody polls)
 //
 // No DOM: the fetch is a parameter. A failure is a StatsError with a sentence; a number is never
 // shown without the age of the sample it came from.
 
 export const HOUR = 3600000;
+export const POLLED_TIMEOUT_MS = 10000;
 
 // The two views: the hourly differences of the last 24 hours, and of the last 7 days summed into
 // 6-hour bars.
@@ -47,11 +54,11 @@ export function beaconBase(read = (url) => fetch(url).then((r) => r.json())) {
   return defaultBase;
 }
 
-export function beaconClient({ base, fetch: get = globalThis.fetch, signal } = {}) {
-  const json = async (path) => {
+export function beaconClient({ base, fetch: get = globalThis.fetch, signal, polledTimeoutMs = POLLED_TIMEOUT_MS } = {}) {
+  const json = async (path, sig = signal) => {
     let res;
     try {
-      res = await get(`${base}${path}`, { headers: { Accept: 'application/json' }, signal });
+      res = await get(`${base}${path}`, { headers: { Accept: 'application/json' }, signal: sig });
     } catch (err) {
       if (err?.name === 'AbortError') throw err;
       throw new StatsError(`Beacon unreachable: ${err?.message || err}`, 'unreachable');
@@ -88,10 +95,22 @@ export function beaconClient({ base, fetch: get = globalThis.fetch, signal } = {
     },
     observer: (id) => json(`/observers/${encodeURIComponent(id)}`),
     telemetry: (id, range) => json(`/observers/${encodeURIComponent(id)}/telemetry?range=${range}&interval=1h`),
+    // The last 7 days of what was read from the node by radio; `id` is Beacon's own id of the node.
+    polled: (id) => json(`/nodes/${encodeURIComponent(id)}/telemetry?range=168h&interval=1h`, AbortSignal.timeout(polledTimeoutMs)),
   });
 }
 
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+// The newest battery in a `polled` answer: { batteryMv, at (ISO) }, or null. A point without a time,
+// from the future, or without a battery (0, or more than the node's 16-bit field holds) is no reading.
+export function polledBattery(answer, now) {
+  const points = (Array.isArray(answer?.points) ? answer.points : [])
+    .filter((p) => num(p?.t) > 0 && p.t <= now && num(p.batteryMv) > 0 && p.batteryMv <= 0xffff);
+  if (!points.length) return null;
+  const last = points.reduce((a, b) => (b.t > a.t ? b : a));
+  return { batteryMv: last.batteryMv, at: new Date(last.t).toISOString() };
+}
 
 // Hourly points (running totals) -> bars of `bucket` ms from `start` to `end`: the airtime sent
 // and received in each, or null where it is not known (no sample, a gap longer than the bar, or a

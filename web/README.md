@@ -433,6 +433,10 @@ in the last 2 hours, and never when the node has had 5 or more commands in the l
 10 are the owner's). A new firmware on Beacon makes it due at once. Beacon's values are stored on the
 device as `fleet` (battery, seen, firmware, airtime, noise floor, uptime, neighbours and their
 Beacon ids, position, IATA codes); a node Beacon does not know has its fleet cleared.
+For a node with no battery reading of its own (sign of life, announce, `get sensors`, status) the same
+pass asks Beacon for what Observers have read from it by radio (`GET /nodes/<Beacon id>/telemetry`, 7 days)
+and stores the newest as `polled` (W-67). It only reads what Beacon has, and is dropped when the node has a
+reading of its own. Its time is the start of the hour it was read in, so the age can be up to an hour too high.
 
 No area is chosen anywhere (IATA-2, operator 2026-11-18): the old county picker and Setup's area tab
 are gone; `#setup/area` lands on the connections tab. A node's own region home (from its alive) is

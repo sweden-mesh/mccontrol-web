@@ -33,7 +33,8 @@ export function sensorsBatteryMv(reply) {
 // source 'beacon' is the node's own status (a node on Wi-Fi); 'heard' is the announce of a node
 // without Wi-Fi, caught by the owner's Observer node `by`; 'sensors' is the node's last answer to
 // `get sensors` (W-64: any road, a forged one never); 'alive' is the node's alive message (lou-21,
-// L21-I7). With several, the newest.
+// L21-I7). With several, the newest. 'polled' is what an Observer read from the node by radio and
+// Beacon kept (W-67): only for a node with no reading of its own, however old that is.
 export function batteryReading(device) {
   const ms = (t) => { const at = Date.parse(t || ''); return Number.isFinite(at) ? at : null; };
   const out = [];
@@ -46,7 +47,9 @@ export function batteryReading(device) {
   const smv = r && r.verified !== false ? sensorsBatteryMv(r.reply) : null;
   if (batteryKnown(smv)) out.push({ mv: smv, at: ms(r.at), source: 'sensors', by: null, byName: null });
   out.sort((a, b) => (b.at ?? -Infinity) - (a.at ?? -Infinity));
-  return out[0] || null;
+  if (out.length) return out[0];
+  const p = device?.polled;
+  return batteryKnown(p?.batteryMv) ? { mv: p.batteryMv, at: ms(p.at), source: 'polled', by: null, byName: null } : null;
 }
 
 // A node without Wi-Fi that announces itself is silent after this long without a newer announce.

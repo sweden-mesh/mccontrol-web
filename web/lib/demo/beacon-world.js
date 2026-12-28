@@ -53,6 +53,8 @@ export function demoBeacon(world, path, now = Date.now()) {
     return neighboursOf(world, world.nodes[Number(nb[1])]).map((m) => ({ id: m.beaconId, name: m.name, publicKey: m.key.toLowerCase(), nodeType: 2,
       lat: m.lat, lng: m.lng, iata: DEMO_IATA, observationCount: 40 + m.i * 9, lastSeen: at(m.heard) }));
   }
+  // nobody polls the demo's nodes
+  if (/^\/nodes\/demo-\d+\/telemetry$/.test(url.pathname)) return { range: '168h', interval: '1h', polled: false, untrustedReadings: 0, foreign: 'none', points: [] };
   const obs = url.pathname.match(/^\/observers\/demo-obs-(\d+)(\/telemetry)?$/);
   const n = obs ? world.nodes[Number(obs[1])] : null;
   if (n?.observerId) {

@@ -141,6 +141,7 @@
   "battery.na": "Ej tillgänglig",
   "battery.heardBy": "hörd av {name}",
   "battery.fromBeacon": "från Beacon",
+  "battery.fromPolled": "avläst via radio, från Beacon",
   "heard.byAgo": "hörd av {name} {age}",
   "heard.tip": "Dess anmälan över meshen: SNR {snr} dB, {hops} hopp.",
   "heard.atRead": "Noden som hörde den hade ingen klocka ställd, så tiden är när sidan läste den.",

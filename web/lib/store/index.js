@@ -9,7 +9,7 @@
 //                  road ('auto' | 'mqtt' | 'mesh' | absent: the node view's last choice, W-26c),
 //                  lastResult { at, command, code, codeName, verified },
 //                  reads { command: { reply, at, verified } }, fleet { batteryMv, seen, firmware,
-//                  fetched } | null, observerId,
+//                  fetched } | null, observerId, polled { batteryMv, at } | null (read by radio, from Beacon),
 //                  heard { at, atRead, by, byName, snr, hops, batteryMv, boot, sequence, uptime,
 //                  version, name } | absent: a node without Wi-Fi, from its newest announce that
 //                  one of the owner's Observer nodes caught (lou-21; jobs.js discoverAlive),
