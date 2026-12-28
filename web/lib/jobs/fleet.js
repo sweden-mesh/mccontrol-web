@@ -5,7 +5,7 @@
 //
 // The result is stored on the device as `fleet` { batteryMv, seen, firmware, fetched }; a
 // device Beacon does not know keeps nothing stale: its fleet is cleared, and its `polled` (W-67). One
-// without a status of its own but with a polled battery is not counted as without data. A number is never
+// without a status of its own but with a polled battery is not counted as without data, unless Beacon failed to answer. A number is never
 // shown without the age of the sample (`seen`).
 export async function refreshFleet({ stores, client, nodes = null, now = () => Date.now() }) {
   const all = await stores.devices.list();
@@ -30,7 +30,7 @@ export async function refreshFleet({ stores, client, nodes = null, now = () => D
       updated += 1;
     } catch (e) {
       const left = await stores.devices.update(d.node, { fleet: null, ...(e?.code === 'unknown' ? { polled: null } : {}) });
-      if (left.polled) updated += 1; else failed += 1;
+      if (left.polled && e?.code !== 'unreachable') updated += 1; else failed += 1;
     }
   }
   return { updated, failed };

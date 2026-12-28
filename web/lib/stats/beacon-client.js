@@ -100,8 +100,8 @@ export function beaconClient({ base, fetch: get = globalThis.fetch, signal } = {
     telemetry: (id, range) => json(`/observers/${encodeURIComponent(id)}/telemetry?range=${range}&interval=1h`),
     // The last 7 days of what was read from the node by radio; `id` is Beacon's own id of the node.
     // An answer without its list of points is a failure, not "no readings".
-    async polled(id, limitMs = POLLED_TIMEOUT_MS) {
-      const data = await json(`/nodes/${encodeURIComponent(id)}/telemetry?range=168h&interval=1h`, AbortSignal.timeout(limitMs));
+    async polled(id) {
+      const data = await json(`/nodes/${encodeURIComponent(id)}/telemetry?range=168h&interval=1h`, AbortSignal.timeout(POLLED_TIMEOUT_MS));
       if (!Array.isArray(data?.points)) throw new StatsError(`Beacon sent no list of readings for ${id}`, 'unreachable', 200);
       return data;
     },

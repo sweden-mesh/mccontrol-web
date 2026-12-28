@@ -197,25 +197,47 @@ test('Beacon down: the last reading stays with its age', async () => {
 });
 
 test('the questions of a pass share 30 s; the next pass goes on after the last node asked', async () => {
-  const nodes = ['11111111', '22222222', '33333333', '44444444', '55555555'];
+  const nodes = [A, B, C, '44444444'];
   const limits = [];
   const { clock, stores, device } = await setup({ nodes });
   const beacon = fakeBeacon(Object.fromEntries(nodes.map((n) => [n, { item: { id: `id-${n}` } }])));
   const asked = [];
-  beacon.polled = async (id, limit) => {
+  beacon.polled = async (id, limit = 10000) => {
     asked.push(id.slice(3)); limits.push(limit);
-    await clock.advance(8000);                             // a slow Beacon that does answer
+    await clock.advance(Math.min(8000, limit));            // a slow Beacon that does answer, if it is given the time
+    if (limit < 8000) throw Object.assign(new Error('late'), { code: 'unreachable', status: null });
     return answer(point(1, 3900));
   };
   const pass = () => createRefresh({ stores, beacon, jobs: fakeJobs(stores), clock }).runBeacon();   // as after a reload
   await pass();
-  assert.deepEqual(asked, nodes.slice(0, 4));
-  assert.deepEqual(limits, [10000, 10000, 10000, 6000]);
-  assert.equal(await stores.meta.get(META.polledLast), '44444444');
+  assert.deepEqual(asked, [A, B, C]);                      // 6 s left: no room for a whole question
+  assert.equal(await stores.meta.get(META.polledLast), C);
   asked.length = 0;
   await pass();
-  assert.deepEqual(asked, ['55555555', '11111111', '22222222', '33333333']);
-  assert.equal((await device('55555555')).polled.batteryMv, 3900);
+  assert.deepEqual(asked, ['44444444', A, B]);
+  assert.deepEqual(limits, Array(6).fill(10000));
+  for (const n of nodes) assert.equal((await device(n)).polled.batteryMv, 3900, n);   // none is left out
+});
+
+test('a question that fits exactly in what is left is asked', async () => {
+  const nodes = [A, B, C, '44444444'];
+  const { clock, stores } = await setup({ nodes });
+  const beacon = fakeBeacon(Object.fromEntries(nodes.map((n) => [n, { item: { id: `id-${n}` } }])));
+  let asked = 0;
+  beacon.polled = async () => { asked += 1; await clock.advance(10000); return answer(); };
+  await createRefresh({ stores, beacon, jobs: fakeJobs(stores), clock }).runBeacon();
+  assert.equal(asked, 3);
+});
+
+test('the page closed during the questions: a new firmware already seen is not forgotten', async () => {
+  let reached;
+  const asking = new Promise((ok) => { reached = ok; });
+  const { r, stores } = await setup({ item: { observerId: 'obs' }, observer: { firmwareVersion: 'v2' },
+    telemetry: { [SOLAR]: () => { reached(); return new Promise(() => {}); } } });   // never answered: nothing after it runs
+  await stores.devices.update(SOLAR, { fleet: { firmware: 'v1' } });
+  r.runBeacon();
+  await asking;
+  assert.deepEqual(await stores.meta.get(META.verDue), [SOLAR]);
 });
 
 test('a node removed, renamed or heard from while its question is under way', async () => {
@@ -288,7 +310,7 @@ test('the button: a node with a polled battery is not "without data"; one Beacon
   assert.deepEqual(await refreshFleet({ stores, client: beacon }), { updated: 1, failed: 1 });
   assert.equal((await device()).polled.batteryMv, 3900);
   world.down = true;
-  await refreshFleet({ stores, client: beacon });
+  assert.deepEqual(await refreshFleet({ stores, client: beacon }), { updated: 0, failed: 2 });
   assert.equal((await device()).polled.batteryMv, 3900);
   world.down = false;
   world.item = { publicKey: 'f'.repeat(64) };

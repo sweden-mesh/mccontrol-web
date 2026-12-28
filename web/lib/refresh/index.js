@@ -137,12 +137,12 @@ export function createRefresh({
       const d = await still(who);
       if (!d) continue;
       if (ownReading(d)) { await keepPolled(who, null); continue; }
-      if (left <= 0) continue;
+      if (left < POLLED_TIMEOUT_MS) continue;             // only when a whole question fits
       asked = who.node;
       const from = clock.now();
       let answer = null;
       try {
-        answer = await beacon.polled(who.beaconId, Math.min(POLLED_TIMEOUT_MS, left));
+        answer = await beacon.polled(who.beaconId);
       } catch (e) {
         if (!e?.status || e.status === 429) left = 0;
       }
@@ -181,8 +181,8 @@ export function createRefresh({
         }
       }
     }
-    try { await polledPass(onBeacon); } catch (e) { error ??= e?.message || String(e); }
     await stores.meta.set(META.verDue, [...due]);
+    try { await polledPass(onBeacon); } catch (e) { error ??= e?.message || String(e); }
     await stores.meta.set(META.beaconAt, now);
     return { lastRun: now, updated, unknown, failed, error };
   }
