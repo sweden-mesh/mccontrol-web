@@ -33,7 +33,8 @@
 //   d.state()        see STATE below; d.on(fn) -> unsubscribe, fn(state) after every change
 //   d.start()        schedule (call on unlock); d.stop() (on lock: a run in progress finishes)
 //   d.run({ force }) one run now: the alive scan, then due regions (with force every region still under its cap)
-//   d.undo()         remove what the last run added and keep it out
+//   d.undo()         remove what the last run added and keep it out: this tab's last run that added any, or,
+//                    before it had one, the stored one it showed. d.undo(added): what that outcome added
 
 import { oldRegion, scheme } from '../jobs/scheme.js';
 
@@ -101,6 +102,8 @@ export function createDiscovery({
   let timer = null;
   let current = null;           // the promise of the run in progress
   let scheduled = false;
+  let own = null;               // what undo takes away: added by this tab's runs; null before the first
+  let shown = null;             // the same, or before the first the stored ones, as the state last told
   const listeners = new Set();
 
   const set = (changes) => {
@@ -159,12 +162,12 @@ export function createDiscovery({
     const { regions: list } = await regions();
     const runs = pruned(await readRuns(), now);
     const lastRun = Object.values(runs).reduce((m, l) => Math.max(m, newest(l) ?? -Infinity), -Infinity);
-    const added = (await stores.meta.get(META.added)) || [];
+    shown = own || (await stores.meta.get(META.added)) || [];
     const present = new Set((await stores.devices.list()).map((d) => d.node));
     set({
       regions: list, lastRun: Number.isFinite(lastRun) ? lastRun : null,
       nextRun: scheduled && unlocked() ? nextOf(list, runs, now) : null,
-      canUndo: added.some((a) => present.has(a.node)),
+      canUndo: shown.some((a) => present.has(a.node)),
       scheduled, ...extra,
     });
   }
@@ -274,7 +277,10 @@ export function createDiscovery({
         }
       }
     }
-    if (outcome.added.length) await stores.meta.set(META.added, outcome.added);
+    if (outcome.added.length) {
+      own = outcome.added;
+      await stores.meta.set(META.added, outcome.added);
+    }
     return outcome;
   }
 
@@ -298,9 +304,10 @@ export function createDiscovery({
     return current;
   }
 
-  // Remove what the last run added (nodes the owner has not removed already) and keep them out.
-  async function undo() {
-    const added = (await stores.meta.get(META.added)) || [];
+  // Remove what the last run added (nodes the owner has not removed already) and keep them out. What the
+  // stored list holds may be another tab's by now, which this tab has not shown.
+  async function undo(which = null) {
+    const added = which || own || shown || (await stores.meta.get(META.added)) || [];
     const present = new Set((await stores.devices.list()).map((d) => d.node));
     const removed = [];
     await stores.meta.change(META.ignored, (ignored) => [...new Set([...(ignored || []), ...added.map((a) => a.node)])]);
@@ -309,8 +316,10 @@ export function createDiscovery({
       await stores.devices.remove(a.node);
       removed.push(a);
     }
-    // What a run in another tab added meanwhile can still be undone.
-    await stores.meta.change(META.added, (kept) => (kept || []).filter((k) => !added.some((a) => a.node === k.node)));
+    // What another run added can still be undone, in the tab that shows it.
+    const others = (list) => (list || []).filter((k) => !added.some((a) => a.node === k.node));
+    await stores.meta.change(META.added, others);
+    own = others(own);
     await refreshState(state.last ? { last: Object.freeze({ ...state.last, undone: true }) } : {});
     return removed;
   }

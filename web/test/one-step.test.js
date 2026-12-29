@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { memoryDb } from '../lib/store/db.js';
-import { openStores } from '../lib/store/index.js';
+import { copyStores, openStores } from '../lib/store/index.js';
 import { bookTake } from '../lib/book/sync.js';
 import { createDiscovery, META as FOUND } from '../lib/discovery/index.js';
 import { createRefresh, META } from '../lib/refresh/index.js';
@@ -155,6 +155,91 @@ test('discovery: undo clears only what it undid, not what another tab added mean
   const late = { ...stores, devices: { ...stores.devices, remove: async (n) => { await stores.meta.set(FOUND.added, [{ node: A, name: 'one' }, { node: B, name: 'two' }]); return stores.devices.remove(n); } } };
   assert.deepEqual(await createDiscovery({ stores: late, jobs: fakeJobs(stores), clock }).undo(), [{ node: A, name: 'one' }]);
   assert.deepEqual(await stores.meta.get(FOUND.added), [{ node: B, name: 'two' }]);
+});
+
+test('discovery: undo takes away what the tab it is pressed in found, and pressed again nothing more', async () => {
+  const db = memoryDb();
+  const clock = fakeClock();
+  const node = (c, name) => ({ key: key(c), name, region: 'JKG' });
+  const open = (found) => {
+    const stores = openStores(db, OWNER, { now: () => clock.now() });
+    return { stores, d: createDiscovery({ stores, jobs: fakeJobs(stores, { '*alive': found }), clock }) };
+  };
+  const [one, two] = [open([node('A', 'one')]), open([node('B', 'two')])];
+  const listed = async () => (await one.stores.devices.list()).map((d) => d.node).sort();
+  await one.d.run({ force: true });
+  await two.d.run({ force: true });
+  assert.deepEqual(await listed(), [A, B]);
+  assert.deepEqual(await one.d.undo(), [{ node: A, name: 'one' }]);
+  assert.deepEqual(await listed(), [B]);
+  assert.equal(one.d.state().canUndo, false);
+  assert.deepEqual(await one.d.undo(), []);
+  assert.deepEqual(await listed(), [B]);
+  // The other tab, reloaded: what it added can still be undone, and not what comes after it was shown.
+  const again = open([]);
+  await again.d.refresh();
+  assert.equal(again.d.state().canUndo, true);
+  const three = open([node('C', 'three')]);
+  await three.d.run({ force: true });
+  assert.deepEqual(await again.d.undo(), [{ node: B, name: 'two' }]);
+  assert.equal(again.d.state().canUndo, false);
+  assert.deepEqual(await again.d.undo(), []);
+  assert.deepEqual(await listed(), ['C'.repeat(8)]);
+  assert.deepEqual((await three.stores.meta.get(FOUND.added)).map((a) => a.name), ['three']);
+});
+
+test('discovery: undo of one search leaves what a later one in the same tab added', async () => {
+  const db = memoryDb();
+  const clock = fakeClock();
+  const stores = openStores(db, OWNER, { now: () => clock.now() });
+  const found = { '*alive': [{ key: key('A'), name: 'one', region: 'JKG' }] };
+  const d = createDiscovery({ stores, jobs: fakeJobs(stores, found), clock });
+  const first = await d.run({ force: true });
+  found['*alive'] = [{ key: key('B'), name: 'two', region: 'JKG' }];
+  await d.run({ force: true });
+  assert.deepEqual(await d.undo(first.added), [{ node: A, name: 'one' }]);
+  assert.deepEqual((await stores.devices.list()).map((x) => x.node), [B]);
+  assert.equal(d.state().canUndo, true);
+  assert.deepEqual(await d.undo(), [{ node: B, name: 'two' }]);
+});
+
+test('the copy to a new key: what another tab changes meanwhile follows, and what it saved for the new key stays', async () => {
+  const NEXT = key('D');
+  const db = memoryDb();
+  let now = T0;
+  const [old, next] = [OWNER, NEXT].map((owner) => openStores(db, owner, { now: () => now }));
+  await old.devices.add({ node: key('A'), key: key('A'), region: '', name: 'one' });
+  await old.groups.create('hill', [A]);
+  await old.sets.save('night', ['ver']);
+  // the other tab, right after the groups are read: a member, and a name for a node that is copied already
+  let struck = false;
+  const tab = { ...db, async list(store, owner) {
+    const rows = await db.list(store, owner);
+    if (store === 'groups' && !struck) {
+      struck = true;
+      now += 1000;
+      await old.groups.change('hill', { add: [B] });
+      await old.devices.update(A, { name: 'renamed' });
+    }
+    return rows;
+  } };
+  await copyStores(tab, OWNER, NEXT);
+  assert.deepEqual((await db.get('groups', NEXT, 'hill')).members.sort(), [A, B]);
+  assert.equal((await next.devices.get(A)).name, 'renamed');
+  // the other tab has finished, and goes on with the new key: a late copy leaves its changes alone
+  now += 1000;
+  await next.devices.update(A, { name: 'newest' });
+  await next.groups.change('hill', { remove: [A] });
+  await copyStores(db, OWNER, NEXT);
+  assert.equal((await next.devices.get(A)).name, 'newest');
+  assert.deepEqual((await db.get('groups', NEXT, 'hill')).members, [B]);
+  // a finish that failed, tried again after a change for the key in use
+  now += 1000;
+  await old.devices.update(A, { name: 'later' });
+  let saved = 0;
+  await copyStores({ ...db, change: (...a) => { saved += 1; return db.change(...a); } }, OWNER, NEXT);
+  assert.equal((await next.devices.get(A)).name, 'later');
+  assert.equal(saved, 3, 'each record once when nothing changes meanwhile');
 });
 
 test("a node's relays: a finding of another tab stays when this one keeps its own", async () => {

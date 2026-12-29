@@ -10,7 +10,7 @@
 //   onAutomation(fn)    fn(snapshot) after every change; returns unsubscribe
 //   lookNow()           discovery now ("Look now"): the cooldown is skipped, the broker caps are not
 //   refreshNow()        Beacon now, then `ver` where due
-//   undoDiscovery()     remove what the last discovery added, keep those nodes out
+//   undoDiscovery(added)   remove what the last discovery added (or `added`, of one outcome), keep those nodes out
 //   meshCandidates()    repeaters in the connected companion's contacts not in the list ([] without one)
 //   addMeshNode(c)      add one as a mesh-only node, by its whole key
 //   findMeshNodes(geo)  W-24: possible mesh-only nodes, no transmission: the companion's contacts and
@@ -77,7 +77,7 @@ function tell(outcome) {
   const t = say.t();
   const names = outcome.added.map((a) => a.name || a.node).join(', ');
   say.notify(t('disc.added', { n: outcome.added.length, names }), {
-    actions: [{ label: t('disc.undo'), run: () => undoDiscovery().catch(() => {}) }],
+    actions: [{ label: t('disc.undo'), run: () => undoDiscovery(outcome.added).catch(() => {}) }],
   });
 }
 
@@ -151,8 +151,8 @@ export const lookNow = () => need().discovery.run({ force: true });
 
 export const refreshNow = () => need().refresh.runNow({ force: true });
 
-export async function undoDiscovery() {
-  const removed = await need().discovery.undo();
+export async function undoDiscovery(added = null) {
+  const removed = await need().discovery.undo(added);
   publish('nodes');
   return removed;
 }

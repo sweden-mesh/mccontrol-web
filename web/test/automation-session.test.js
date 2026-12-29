@@ -13,7 +13,9 @@ import { areasTable, fakeBeacon, fakeClock, fakeJobs, memStores, OWNER, settle }
 test('follows the key, publishes the snapshot and what discovery added', async () => {
   const clock = fakeClock();
   const stores = memStores(clock);
-  const jobs = fakeJobs(stores, { '*alive': [{ key: `A1B2C3D4${'1'.repeat(56)}`, name: 'Meadow', region: 'se-jkp' }] });
+  const alive = (node, name) => [{ key: `${node}${'1'.repeat(56)}`, name, region: 'se-jkp' }];
+  const answers = { '*alive': alive('A1B2C3D4', 'Meadow') };
+  const jobs = fakeJobs(stores, answers);
   let status = { exists: true, locked: true, publicKeyHex: OWNER };
   const keyListeners = new Set();
   const messages = [];
@@ -61,6 +63,17 @@ test('follows the key, publishes the snapshot and what discovery added', async (
   const again = await lookNow();
   assert.equal(again.ignored, 1);
   assert.equal(messages.length, 1);                 // nothing new added: nothing said
+  // Two messages on the page: each takes away the nodes it names.
+  answers['*alive'] = alive('B1B2C3D4', 'Ridge');
+  await clock.advance(1);
+  await lookNow();
+  answers['*alive'] = alive('C1B2C3D4', 'Dale');
+  await clock.advance(1);
+  await lookNow();
+  assert.match(messages[1].text, /Ridge/);
+  await messages[1].opts.actions[0].run();
+  await settle();
+  assert.deepEqual((await stores.devices.list()).map((d) => d.name), ['Dale']);
   await refreshNow();
   assert.notEqual(automationState().refresh.beacon.lastRun, null);
 

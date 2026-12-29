@@ -63,32 +63,50 @@ export function rekeyBlock(ctx, { onRound = () => {} } = {}) {
   let drawing = 0;
 
   const loadRound = () => svc.stores.meta.get(META_ID);
-  const saveRound = (round) => svc.stores.meta.set(META_ID, round);
   const changeRound = (act) => svc.stores.meta.change(META_ID, act);
+  // Only this round: another tab may have started the next one already.
+  const endRound = (round) => changeRound((kept) => (kept?.next === round.next ? null : kept));
 
-  // The round the keyring's next key belongs to; made again when the owner's data lost it.
-  async function roundFor(status) {
-    const round = (await loadRound()) || null;
-    if (!status.rekey) {
-      if (round) await saveRound(null);      // left over from a round that ended elsewhere
-      return null;
-    }
-    const next = status.rekey.publicKeyHex.toUpperCase();
-    if (round?.next === next) return round;
-    // Another tab may have made it again meanwhile, and proved a node in it.
-    return changeRound((kept) => (kept?.next === next ? kept
-      : start({ inUse: status.publicKeyHex, next: status.rekey.publicKeyHex, now: Date.now() })));
+  // The round the keyring's next key belongs to (null without one), from the one that was `kept`: made
+  // again when the owner's data lost it, cleared when it is left over from a round that ended elsewhere.
+  // Undefined when another tab saved a round of its own meanwhile: that one stays, and is to be read.
+  async function roundFor(status, kept) {
+    const of = (round) => round?.next ?? null;
+    const next = status.rekey?.publicKeyHex.toUpperCase() ?? null;
+    if (of(kept) === next) return kept;
+    const mine = next && start({ inUse: status.publicKeyHex, next, now: Date.now() });
+    const now = await changeRound((latest) => (of(latest) === of(kept) ? mine : latest ?? null));
+    return of(now) === next ? now : undefined;
+  }
+
+  // The owner said yes to `asked` in a dialog. Another tab may have moved a node, or ended the replacement,
+  // while it was open: is the round still under way, and would the dialog say the same now (`lines` of the
+  // nodes as they are)? If not, the owner is told why and sees the block as it is now.
+  async function stillSo(round, asked, lines, refusal = () => null) {
+    const { rekey } = await ring.status();
+    const sum = summary(await loadRound(), svc.rules, await svc.stores.devices.list(), Date.now());
+    const under = rekey?.publicKeyHex.toUpperCase() === round.next;
+    const why = (under && refusal(sum)) || (under && lines(sum).join('\n') === asked.join('\n') ? null : t('rekey.overtaken'));
+    if (!why) return true;
+    ctx.notify(why, { kind: 'error' });
+    draw();
+    return false;
   }
 
   async function draw() {
     const mine = ++drawing;
     try {
       // Asked of the keyring itself: the session's copy is a step behind right after a change made here.
+      const { exists, publicKeyHex } = await ring.status();
+      if (!exists) return;
+      svc = await services(publicKeyHex);
+      const kept = (await loadRound()) || null;
+      // And again now that the round is read: a tab stores its next key before the round, so a round
+      // whose key is not the next one at this point has ended.
       const status = await ring.status();
-      if (!status.exists) return;
+      const round = status.publicKeyHex === publicKeyHex ? await roundFor(status, kept) : undefined;
+      if (round === undefined) { if (mine === drawing) draw(); return; }
       onRound(Boolean(status.rekey));
-      svc = await services(status.publicKeyHex);
-      const round = await roundFor(status);
       const devices = await svc.stores.devices.list();
       if (mine !== drawing || !root.isConnected) return;
       if (!round) put(body, intro(status), replaced(status));
@@ -112,12 +130,11 @@ export function rekeyBlock(ctx, { onRound = () => {} } = {}) {
       if (pass && !pass.input.value) { err.textContent = t('unlock.problem.empty'); pass.input.focus(); return; }
       busy(go, true);
       try {
-        const next = await ring.rekeyStart(pass ? pass.input.value : '');
-        await saveRound(start({ inUse: status.publicKeyHex, next, now: Date.now() }));
+        await ring.rekeyStart(pass ? pass.input.value : '');
         if (demo) await ring.rekeyBackup('');
         said.clear();
         ctx.announce(t('rekey.started'));
-        draw();
+        draw();      // makes the round of the new key (roundFor)
       } catch (ex) {
         err.textContent = /passphrase is wrong/.test(ex.message) ? t('unlock.wrong') : ex.message;
         busy(go, false);
@@ -188,7 +205,7 @@ export function rekeyBlock(ctx, { onRound = () => {} } = {}) {
         download(file.filename, file.text, 'application/json');
         ctx.announce(t('unlock.savedAs', { file: file.filename }));
         draw();
-      } catch { err.textContent = t('unlock.wrong'); busy(go, false); }
+      } catch (ex) { err.textContent = /passphrase is wrong/.test(ex.message) ? t('unlock.wrong') : ex.message; busy(go, false); }
     });
     return [h('p', { class: 'warn-text' }, t('rekey.saveFirst')), form];
   }
@@ -305,19 +322,22 @@ export function rekeyBlock(ctx, { onRound = () => {} } = {}) {
     const sum = summary(round, svc.rules, devices, Date.now());
     const list = (ds) => ds.map((d) => nameOf(d.device || d)).join(', ');
     const off = Boolean(running);
+    const leftOf = (now) => now.pending.filter((d) => !now.sent.includes(d));
+    const finishLines = (now) => [
+      now.proved.length ? t('rekey.finishProved', { names: list(now.proved) }) : t('rekey.finishNone'),
+      leftOf(now).length ? t('rekey.finishLeft', { names: list(leftOf(now)) }) : null,
+      now.sent.length ? t('rekey.maybeTook', { names: list(now.sent) }) : null,
+      now.cannot.length ? t('rekey.finishUsb', { names: list(now.cannot) }) : null,
+      t('rekey.finishKept'),
+    ].filter(Boolean);
+    const abortLines = (now) => [t('rekey.abortBody'), now.sent.length ? t('rekey.maybeTook', { names: list(now.sent) }) : null].filter(Boolean);
+    const takenText = (now) => { const taken = abortRefusal(now); return taken && t('rekey.abortTaken', { names: taken.names.join(', ') }); };
     const done = h('button', { type: 'button', class: 'button', disabled: off }, t('rekey.finish'));
     done.addEventListener('click', async () => {
       const refusal = finishRefusal(sum, false);
-      const left = sum.pending.filter((d) => !sum.sent.includes(d));
+      const lines = finishLines(sum);
       const ok = await confirm(ctx, {
-        title: t('rekey.finishTitle'),
-        lines: [
-          sum.proved.length ? t('rekey.finishProved', { names: list(sum.proved) }) : t('rekey.finishNone'),
-          left.length ? t('rekey.finishLeft', { names: list(left) }) : null,
-          sum.sent.length ? t('rekey.maybeTook', { names: list(sum.sent) }) : null,
-          sum.cannot.length ? t('rekey.finishUsb', { names: list(sum.cannot) }) : null,
-          t('rekey.finishKept'),
-        ].filter(Boolean),
+        title: t('rekey.finishTitle'), lines,
         confirmLabel: t(refusal ? 'rekey.finishLeave' : 'rekey.finishGo'), danger: Boolean(refusal),
       });
       if (!ok) return;
@@ -325,26 +345,28 @@ export function rekeyBlock(ctx, { onRound = () => {} } = {}) {
       if (finishRefusal(sum, Boolean(refusal))) return;
       if (!currentHandle() || !ring.rekeyHandle()) { ctx.notify(t('send.locked'), { kind: 'error' }); return; }
       try {
+        if (!await stillSo(round, lines, finishLines)) return;
         await svc.copyTo(round.next);
         await ring.rekeyFinish();
-        await saveRound(null);
+        await endRound(round);
         said.clear();
         ctx.notify(t('rekey.finished'));
       } catch (err) { ctx.notify(err.message, { kind: 'error' }); }
     });
     const stop = h('button', { type: 'button', class: 'tool tool-danger', disabled: off }, t('rekey.abort'));
-    const taken = abortRefusal(sum);
+    const taken = takenText(sum);
     if (taken) stop.disabled = true;
     stop.addEventListener('click', async () => {
+      const lines = abortLines(sum);
       const ok = await confirm(ctx, {
-        title: t('rekey.abortTitle'),
-        lines: [t('rekey.abortBody'), sum.sent.length ? t('rekey.maybeTook', { names: list(sum.sent) }) : null].filter(Boolean),
+        title: t('rekey.abortTitle'), lines,
         confirmLabel: t('rekey.abort'), danger: true,
       });
       if (!ok) return;
       try {
+        if (!await stillSo(round, lines, abortLines, takenText)) return;
         await ring.rekeyAbort();
-        await saveRound(null);
+        await endRound(round);
         said.clear();
         ctx.notify(t('rekey.aborted'));
         draw();
@@ -352,7 +374,7 @@ export function rekeyBlock(ctx, { onRound = () => {} } = {}) {
     });
     return [
       h('div', { class: 'row wrap' }, finish ? done : null, stop),
-      taken ? h('p', { class: 'hint-line' }, t('rekey.abortTaken', { names: taken.names.join(', ') })) : null,
+      taken ? h('p', { class: 'hint-line' }, taken) : null,
     ];
   }
 

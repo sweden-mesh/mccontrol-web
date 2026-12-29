@@ -1316,6 +1316,7 @@
   "rekey.abortTitle": "Avbryta bytet?",
   "rekey.abortBody": "Nyckeln du använder förblir din nyckel. Inget ändras på en nod som inte har tagit den nya nyckeln. Har du sparat den nya nyckeln ligger den kvar på nyckelfliken, eftersom en nod kan ha den.",
   "rekey.abortTaken": "{names} har redan tagit den nya nyckeln. Avsluta bytet. Att avbryta nu skulle lämna dem med en nyckel som du inte använder.",
+  "rekey.overtaken": "Något ändrades i en annan flik medan du fick frågan, så inget gjordes. Se hur noderna ligger till nu och välj igen.",
   "rekey.aborted": "Bytet är avbrutet. Nyckeln du använder är fortfarande din nyckel.",
   "rekey.replacedTitle": "Ersatta nycklar",
   "rekey.replacedBody": "En nyckel du har ersatt ligger kvar här, låst med lösenfrasen du hade för den. En nod som har kvar den svarar bara på den. För att styra en sådan nod laddar du ner nyckelns säkerhetskopia och importerar den som nyckel i den här webbläsaren. Den nya nyckeln från ett byte du avbröt ligger också här.",

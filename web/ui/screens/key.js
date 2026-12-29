@@ -160,7 +160,7 @@ export function render(ctx) {
         pass.input.value = '';
         err.textContent = '';
         ctx.announce(t('unlock.savedAs', { file: file.filename }));
-      } catch { err.textContent = t('unlock.wrong'); } finally { busy(go, false); }
+      } catch (ex) { err.textContent = /passphrase is wrong/.test(ex.message) ? t('unlock.wrong') : ex.message; } finally { busy(go, false); }
     });
     return block('backup-title', t('keyscreen.backup'),
       state,
@@ -218,7 +218,7 @@ export function render(ctx) {
         for (const f of [old, first, second]) f.input.value = '';
         err.textContent = '';
         ctx.notify(t('keyscreen.passChanged'));
-      } catch { err.textContent = t('unlock.wrong'); old.input.focus(); } finally { busy(go, false); }
+      } catch (ex) { err.textContent = /passphrase is wrong/.test(ex.message) ? t('unlock.wrong') : ex.message; old.input.focus(); } finally { busy(go, false); }
     });
     return block('pass-title', t('keyscreen.passphrase'),
       h('details', { class: 'block' }, h('summary', {}, t('keyscreen.changePass')), form));
