@@ -1471,5 +1471,19 @@
   "book.locked": "Unlock your key first.",
   "book.demo": "The demo keeps no node list on the command server.",
   "book.noKey": "Make or unlock a key first.",
-  "book.help": "How your node list is kept"
+  "book.help": "How your node list is kept",
+  "keyerr.changed": "The key was changed in another tab. Nothing was saved; try again.",
+  "keyerr.exists": "This browser already holds a key. If you replace it, every node set up with it stops obeying.",
+  "keyerr.none": "There is no key in this browser.",
+  "keyerr.replacing": "A key replacement is already under way. Finish or abort it first.",
+  "keyerr.notReplacing": "No key replacement is under way. It may have been finished or aborted in another tab.",
+  "keyerr.inUse": "That is the key already in use.",
+  "keyerr.noReplaced": "That replaced key is no longer kept here.",
+  "keyerr.store": "The browser refused to save the key. Nothing was changed.",
+  "keyerr.backupVersion": "The backup has version {version}, which this page cannot read.",
+  "keyerr.backupDamaged": "The backup is damaged, or was made by something this page cannot read.",
+  "keyerr.fpNone": "this browser has no support for it.",
+  "keyerr.fpNotMade": "no passkey was made.",
+  "keyerr.fpUnusable": "the sign-in works, but it cannot unlock the key. Use the passphrase.",
+  "keyerr.fpOff": "Unlocking with a fingerprint or face is not set up."
 }

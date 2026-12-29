@@ -6,6 +6,7 @@
 import { h } from '../dom.js';
 import { download } from './node-kit.js';
 import { copyButton, errorLine, groupedHex, passField, qrSvg, showPassphrases, useStyles } from './key-kit.js';
+import { keyText } from '../key-errors.js';
 import { currentHandle, keyring, keyStatus, onKeyStatus } from './key-session.js';
 import { isDemo } from '../demo/mode.js';
 import { passProblem, MIN } from './unlock.js';
@@ -62,7 +63,7 @@ function autoLockChoice(ctx, s) {
         try {
           await keyring().setAutoLock(m);
           saved.textContent = t('settings.saved');
-        } catch (ex) { saved.textContent = ex.message; }
+        } catch (ex) { saved.textContent = keyText(t, ex); }
       });
       return h('label', {}, input, ' ', autoLockText(t, m));
     }));
@@ -160,7 +161,7 @@ export function render(ctx) {
         pass.input.value = '';
         err.textContent = '';
         ctx.announce(t('unlock.savedAs', { file: file.filename }));
-      } catch (ex) { err.textContent = /passphrase is wrong/.test(ex.message) ? t('unlock.wrong') : ex.message; } finally { busy(go, false); }
+      } catch (ex) { err.textContent = keyText(t, ex); } finally { busy(go, false); }
     });
     return block('backup-title', t('keyscreen.backup'),
       state,
@@ -195,7 +196,7 @@ export function render(ctx) {
           h('div', { class: 'row wrap' }, copyButton(t, () => seed.copy(), t('keyscreen.seedCopy')), hide),
           h('p', { class: 'hint-line' }, t('keyscreen.seedWhen')));
         hide.focus();
-      } catch (ex) { err.textContent = /passphrase is wrong/.test(ex.message) ? t('unlock.wrong') : ex.message; } finally { busy(go, false); }
+      } catch (ex) { err.textContent = keyText(t, ex); } finally { busy(go, false); }
     });
     return h('details', { class: 'block' }, h('summary', {}, t('keyscreen.seed')), form, slot);
   }
@@ -218,7 +219,7 @@ export function render(ctx) {
         for (const f of [old, first, second]) f.input.value = '';
         err.textContent = '';
         ctx.notify(t('keyscreen.passChanged'));
-      } catch (ex) { err.textContent = /passphrase is wrong/.test(ex.message) ? t('unlock.wrong') : ex.message; old.input.focus(); } finally { busy(go, false); }
+      } catch (ex) { err.textContent = keyText(t, ex); old.input.focus(); } finally { busy(go, false); }
     });
     return block('pass-title', t('keyscreen.passphrase'),
       h('details', { class: 'block' }, h('summary', {}, t('keyscreen.changePass')), form));
@@ -246,7 +247,7 @@ export function render(ctx) {
         await ring.enableFingerprint(pass.input.value);
         ctx.notify(t('keyscreen.fingerprintOn'));
       } catch (ex) {
-        err.textContent = /passphrase is wrong/.test(ex.message) ? t('unlock.wrong') : t('keyscreen.fingerprintNo', { reason: ex.message });
+        err.textContent = /passphrase is wrong/.test(ex.message) ? keyText(t, ex) : t('keyscreen.fingerprintNo', { reason: keyText(t, ex) });
       } finally { busy(go, false); }
     });
     return block('fp-title', t('keyscreen.fingerprint'), h('p', {}, t('keyscreen.fingerprintBody')),

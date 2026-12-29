@@ -303,7 +303,7 @@ test('the key tab: a backup that another tab overtook gives no file and says why
     };
     await send(PASS);
     assert.equal(ahead, null);
-    assert.match(says(), /another tab/);
+    assert.equal(says(), 'keyerr.changed');
     assert.deepEqual([saved.length, (await there.status()).backup], [0, null]);
   } finally { URL.createObjectURL = createObjectURL; }
 });
@@ -386,6 +386,6 @@ test('unlocking and showing the private key: only a wrong passphrase is called t
   const says = async (form, pass) => { form.all('input')[0].value = pass; await form.on.submit(SUBMIT); return s.says(form); };
   for (const form of [s.form, show]) assert.equal(await says(form, 'not the passphrase'), 'unlock.wrong');
   await indexedDbStorage(idb).remove(inUse);
-  for (const form of [s.form, show]) assert.equal(await says(form, PASS), 'There is no key in this browser.');
+  for (const form of [s.form, show]) assert.equal(await says(form, PASS), 'keyerr.none');
   s.leave();
 });

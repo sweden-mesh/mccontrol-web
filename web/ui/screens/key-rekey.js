@@ -10,6 +10,7 @@ import { h } from '../dom.js';
 import { confirm, download, explain, nameOf, put } from './node-kit.js';
 import { roadLine } from './road-kit.js';
 import { errorLine, groupedHex, passField } from './key-kit.js';
+import { keyText } from '../key-errors.js';
 import { currentHandle, keyring, keyStatus, onKeyStatus } from './key-session.js';
 import { services } from './node-services.js';
 import { isDemo } from '../demo/mode.js';
@@ -113,7 +114,7 @@ export function rekeyBlock(ctx, { onRound = () => {} } = {}) {
       else if (!status.rekey.backup) put(body, nextKey(status), saveStep(status), endRow(round, devices, { finish: false }));
       else put(body, nextKey(status), nodes(round, devices, status), endRow(round, devices, { finish: true }));
     } catch (err) {
-      if (mine === drawing) put(body, h('p', { class: 'err' }, err.message));
+      if (mine === drawing) put(body, h('p', { class: 'err' }, keyText(t, err)));
     }
   }
 
@@ -136,7 +137,7 @@ export function rekeyBlock(ctx, { onRound = () => {} } = {}) {
         ctx.announce(t('rekey.started'));
         draw();      // makes the round of the new key (roundFor)
       } catch (ex) {
-        err.textContent = /passphrase is wrong/.test(ex.message) ? t('unlock.wrong') : ex.message;
+        err.textContent = keyText(t, ex);
         busy(go, false);
       }
     });
@@ -205,7 +206,7 @@ export function rekeyBlock(ctx, { onRound = () => {} } = {}) {
         download(file.filename, file.text, 'application/json');
         ctx.announce(t('unlock.savedAs', { file: file.filename }));
         draw();
-      } catch (ex) { err.textContent = /passphrase is wrong/.test(ex.message) ? t('unlock.wrong') : ex.message; busy(go, false); }
+      } catch (ex) { err.textContent = keyText(t, ex); busy(go, false); }
     });
     return [h('p', { class: 'warn-text' }, t('rekey.saveFirst')), form];
   }
@@ -236,7 +237,7 @@ export function rekeyBlock(ctx, { onRound = () => {} } = {}) {
   const whyText = (err) => (err?.code === 'locked' ? t('send.locked')
     : err instanceof RekeyError ? (err.code in WHY ? t(`rekey.why.${err.code}`) : err.message)
     : err instanceof CompanionError ? t('send.why.companion', { detail: err.message })
-      : err?.code ? t(`send.why.${err.code}`, err.vars) : brokerText(t, err?.message || String(err)));
+      : err?.code ? t(`send.why.${err.code}`, err.vars) : brokerText(t, keyText(t, err)));
 
   // Offer and prove on the nodes in `list`, one after another; each node is sent to once.
   async function send(list, { proveOnly = false } = {}) {
@@ -351,7 +352,7 @@ export function rekeyBlock(ctx, { onRound = () => {} } = {}) {
         await endRound(round);
         said.clear();
         ctx.notify(t('rekey.finished'));
-      } catch (err) { ctx.notify(err.message, { kind: 'error' }); }
+      } catch (err) { ctx.notify(keyText(t, err), { kind: 'error' }); }
     });
     const stop = h('button', { type: 'button', class: 'tool tool-danger', disabled: off }, t('rekey.abort'));
     const taken = takenText(sum);
@@ -370,7 +371,7 @@ export function rekeyBlock(ctx, { onRound = () => {} } = {}) {
         said.clear();
         ctx.notify(t('rekey.aborted'));
         draw();
-      } catch (err) { ctx.notify(err.message, { kind: 'error' }); }
+      } catch (err) { ctx.notify(keyText(t, err), { kind: 'error' }); }
     });
     return [
       h('div', { class: 'row wrap' }, finish ? done : null, stop),

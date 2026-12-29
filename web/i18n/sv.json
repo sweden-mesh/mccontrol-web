@@ -1471,5 +1471,19 @@
   "book.locked": "Lås upp din nyckel först.",
   "book.demo": "Demon sparar ingen nodlista på kommandoservern.",
   "book.noKey": "Skapa eller lås upp en nyckel först.",
-  "book.help": "Så sparas din nodlista"
+  "book.help": "Så sparas din nodlista",
+  "keyerr.changed": "Nyckeln ändrades i en annan flik. Inget sparades. Försök igen.",
+  "keyerr.exists": "Webbläsaren har redan en nyckel. Byter du ut den slutar alla noder som har den att lyda.",
+  "keyerr.none": "Det finns ingen nyckel i webbläsaren.",
+  "keyerr.replacing": "Ett nyckelbyte pågår redan. Slutför eller avbryt det först.",
+  "keyerr.notReplacing": "Inget nyckelbyte pågår. Det kan ha slutförts eller avbrutits i en annan flik.",
+  "keyerr.inUse": "Det är nyckeln som redan används.",
+  "keyerr.noReplaced": "Den utbytta nyckeln finns inte kvar här.",
+  "keyerr.store": "Webbläsaren vägrade spara nyckeln. Inget ändrades.",
+  "keyerr.backupVersion": "Säkerhetskopian har version {version}, som sidan inte kan läsa.",
+  "keyerr.backupDamaged": "Säkerhetskopian är skadad, eller gjord med något som sidan inte kan läsa.",
+  "keyerr.fpNone": "webbläsaren har inte stöd för det.",
+  "keyerr.fpNotMade": "ingen inloggningsnyckel skapades.",
+  "keyerr.fpUnusable": "inloggningen fungerar, men kan inte låsa upp nyckeln. Använd lösenfrasen.",
+  "keyerr.fpOff": "Upplåsning med fingeravtryck eller ansikte är inte inställd."
 }

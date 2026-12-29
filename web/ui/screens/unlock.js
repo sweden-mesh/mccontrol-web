@@ -7,6 +7,7 @@
 // job (operator 2026-11-17), said once on the make form.
 import { h } from '../dom.js';
 import { errorLine, passField, showPassphrases, useStyles } from './key-kit.js';
+import { keyText } from '../key-errors.js';
 import { keyring, keyStatus, onKeyStatus } from './key-session.js';
 import { demoAddress } from '../demo/mode.js';
 import { layoutChoice } from '../appearance.js';
@@ -163,7 +164,7 @@ export function render(ctx) {
         if (!await ring.create(first.input.value, { replace: target.replace })) { err.textContent = t('unlock.overtaken'); return; }
         finish();
       } catch (ex) {
-        err.textContent = ex.message;
+        err.textContent = keyText(t, ex);
       } finally { busy(submit, false); }
     });
     return form;
@@ -224,7 +225,7 @@ export function render(ctx) {
         paste.value = '';
         finish(false);
       } catch (ex) {
-        err.textContent = /passphrase is wrong/.test(ex.message) ? t('unlock.wrong') : ex.message;
+        err.textContent = keyText(t, ex);
       } finally { busy(submit, false); }
     });
     return form;
@@ -251,7 +252,7 @@ export function render(ctx) {
         if (!await ring.unlock(pass.input.value)) { err.textContent = t('unlock.overtaken'); return; }
         if (!keyStatus().locked) unlocked();   // else the onKeyStatus listener does, once the status arrives
       } catch (ex) {
-        err.textContent = /passphrase is wrong/.test(ex.message) ? t('unlock.wrong') : ex.message;
+        err.textContent = keyText(t, ex);
         pass.input.select();
         pass.input.focus();
       } finally { busy(submit, false); }
