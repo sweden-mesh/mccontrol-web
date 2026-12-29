@@ -83,6 +83,8 @@ test('readings: the newest arrival asked about never goes back', async () => {
   await s.readings.add(key('A'), [], 700);
   await s.readings.add(key('A'), []);            // nothing asked about: the place is kept
   assert.equal(await s.readings.cursor(key('A')), 700);
+  await s.readings.add(key('B'), []);
+  assert.equal(await s.readings.cursor(key('B')), null, 'never asked about is not the same as asked from 0');
   await s.readings.add(key('B'), [], 0);         // the very first, also at 0
   assert.equal(await s.readings.cursor(key('B')), 0);
 });

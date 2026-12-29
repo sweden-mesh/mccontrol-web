@@ -821,7 +821,7 @@ export function createJobs({
         const stamp = `${entry.boot}.${entry.sequence}.${entry.report}`;
         if (tried[key] === stamp) continue;              // tried before, not yours
         if (tried[key] === `${stamp}!`) {                // yours, the same announce: the catchers may have moved
-          announced[key] = { again: true, catchers: entry.catchers };
+          announced[key] = { again: true, catchers: entry.catchers, boot: entry.boot, sequence: entry.sequence };
           continue;
         }
         const e = openNodeWith(handle, secrets, key, payload);
@@ -877,7 +877,7 @@ export function createJobs({
         const catchers = catcherRows(e, all, names);
         if (e.again) {
           if (d && JSON.stringify(d.catchers || []) !== JSON.stringify(catchers)) {
-            d = await stores.devices.updateListed(d.node, (now) => ({
+            d = await stores.devices.updateListed(d.node, (now) => (now.heard && newer(now.heard, e) ? {} : {     // a newer announce has its own list
               catchers, heard: now.heard ? { ...now.heard, ...pick(heardRecord(now.heard, { ...now, catchers }, all)) } : now.heard }));
           }
           if (!d) continue;

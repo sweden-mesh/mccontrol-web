@@ -380,12 +380,42 @@ test('a list of Observers alone does not put back an announce another tab has re
   let act = null;
   const { jobs, stores } = await setup(retained, [{ node: NODE, key: NODE, region: '', name: 'cabin' }], { onName: (st) => act?.(st) });
   await jobs.discoverAlive({ waitSecs: 0.4 });
-  act = (st) => st.devices.update(id, { heard: { boot: 7, sequence: 9, batteryMv: 3555 } });
+  const theirs = { heard: { boot: 7, sequence: 9, batteryMv: 3555, at: '2027-01-05T00:00:00.000Z', by: 'EEEEEEEE' }, catchers: [{ key: 'E'.repeat(64), node: 'EEEEEEEE', name: '' }] };
+  act = (st) => st.devices.update(id, theirs);
   retained[mcc3.nodeTopic(NODE)] = entryOf(fromHex(X.signed), [...X.catchers, { key: 'D'.repeat(64), arrival: 1795000051, snr: 8, hops: 1, via: 2, list: 0 }]);
   await jobs.discoverAlive({ waitSecs: 0.4 });
   const d = await stores.devices.get(id);
-  assert.deepEqual([d.heard.sequence, d.heard.batteryMv], [9, 3555]);
-  assert.ok(d.catchers.some((c) => c.key === 'D'.repeat(64)), 'the new Observer is kept');
+  assert.deepEqual([d.heard, d.catchers], [theirs.heard, theirs.catchers], 'the newer announce keeps its time and its own Observers');
+  // with the same announce kept, the new Observer is taken
+  const own = await setup(retained, [{ node: NODE, key: NODE, region: '', name: 'cabin' }]);
+  retained[mcc3.nodeTopic(NODE)] = X.entry;
+  await own.jobs.discoverAlive({ waitSecs: 0.4 });
+  retained[mcc3.nodeTopic(NODE)] = entryOf(fromHex(X.signed), [...X.catchers, { key: 'D'.repeat(64), arrival: 1795000051, snr: 8, hops: 1, via: 2, list: 0 }]);
+  await own.jobs.discoverAlive({ waitSecs: 0.4 });
+  assert.ok((await own.stores.devices.get(id)).catchers.some((c) => c.key === 'D'.repeat(64)));
+});
+
+test('a node that got Wi-Fi while Beacon is asked keeps its own version and is not taken for one without', async () => {
+  const id = NODE.slice(0, 8);
+  const { jobs, stores } = await setup({ [mcc3.nodeTopic(NODE)]: X.entry }, [{ node: NODE, key: NODE, region: '', name: 'cabin' }],
+    { onName: (st) => st.devices.update(id, { alive: { state: 'online' }, ver: 'v9' }) });
+  await jobs.discoverAlive({ waitSecs: 0.4 });
+  const d = await stores.devices.get(id);
+  assert.deepEqual([d.ver, d.meshOnly, d.heard.batteryMv], ['v9', undefined, 3987]);
+});
+
+test('a refused name does not let an older announce in over a newer one', async () => {
+  const id = NODE.slice(0, 8);
+  const theirs = { boot: 7, sequence: 9, batteryMv: 3555 };
+  const wrap = (st) => { let first = true; return { ...st, devices: { ...st.devices, updateListed: async (...a) => {
+    if (!first) return st.devices.updateListed(...a);
+    first = false;
+    await st.devices.update(id, { heard: theirs });
+    throw new Error('name taken');
+  } } }; };
+  const { jobs, stores } = await setup({ [mcc3.nodeTopic(NODE)]: X.entry }, [{ node: NODE, key: NODE, region: '', name: 'cabin' }], { wrap });
+  await jobs.discoverAlive({ waitSecs: 0.4 });
+  assert.deepEqual((await stores.devices.get(id)).heard, theirs);
 });
 
 test('an announce whose name is refused, with the node removed before the second try, does not stop the search', async () => {
