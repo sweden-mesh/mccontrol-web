@@ -1486,5 +1486,6 @@
   "keyerr.fpNotMade": "Inget ställdes in: webbläsaren skapade ingen nyckel för fingeravtryck eller ansikte.",
   "keyerr.fpUnusable": "Inloggningen fungerar, men kan inte låsa upp nyckeln i den här webbläsaren. Använd lösenfrasen.",
   "keyerr.fpOff": "Upplåsning med fingeravtryck eller ansikte är inte inställd.",
-  "keyerr.fpCancelled": "Inget ställdes in: du avbröt, eller så tog det för lång tid. Försök igen."
+  "keyerr.fpCancelled": "Inget ställdes in. Du kanske avbröt, eller så tog det för lång tid. Försök igen, eller använd lösenfrasen.",
+  "keyerr.full": "Webbläsaren kunde inte spara. Disken kan vara full. Ladda om sidan och se hur det ligger till."
 }

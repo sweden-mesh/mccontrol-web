@@ -7,7 +7,7 @@
 
 // The browser's own errors, by name: their sentences differ between browsers.
 const NAMES = {
-  QuotaExceededError: 'keyerr.store',
+  QuotaExceededError: 'keyerr.full',          // the key's store or the page's own: some of it may be saved
   NotAllowedError: 'keyerr.fpCancelled',      // only the fingerprint prompt asks for leave
 };
 const TEXTS = [
@@ -22,6 +22,7 @@ const TEXTS = [
   [/^That is the key in use/, 'keyerr.inUse'],
   [/^No such replaced key/, 'keyerr.noReplaced'],
   [/^The key store refused the change/, 'keyerr.store'],
+  [/^The browser refused to store the change/, 'keyerr.full'],      // web/lib/store/db.js
   [/^A backup needs a passphrase/, 'unlock.problem.empty'],
   [/^This is not an mccontrol key backup|^The file holds neither|^The file is not valid JSON/, 'unlock.kind.unknown'],
   [/^A backup of version (?!undefined;)(?<version>.+?); this/, 'keyerr.backupVersion'],

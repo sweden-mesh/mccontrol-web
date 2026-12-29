@@ -16,8 +16,9 @@ const say = (lang) => (key, vars = {}) => {
 
 // The sentences as they stand in the source; ${...} becomes 9, which fits a number and a word.
 const files = readdirSync(lib).filter((f) => f.endsWith('.js')).map((f) => readFileSync(new URL(f, lib), 'utf8'));
-const SENTENCE = /(?:\bError\(\s*|\bCHANGED = )(['"`])((?:(?!\1).)+)\1/g;
-const refusals = [...new Set(files.flatMap((s) => [...s.matchAll(SENTENCE)].map((m) => m[2].replace(/\$\{[^}]*\}/g, '9'))))];
+const db = readFileSync(new URL('../lib/store/db.js', import.meta.url), 'utf8');   // a key replacement keeps its notes there
+const SENTENCE = /(?:\b\w*Error\(\s*|\bCHANGED = )(['"`])((?:(?!\1).)+)\1/g;
+const refusals = [...new Set([...files, db].flatMap((s) => [...s.matchAll(SENTENCE)].map((m) => m[2].replace(/\$\{[^}]*\}/g, '9'))))];
 
 // Which text each one gets, written out by hand: a table that gives the wrong text would else pass.
 const WANTED = {
@@ -34,6 +35,7 @@ const WANTED = {
   'That is the key in use.': 'keyerr.inUse',
   'No such replaced key is kept here.': 'keyerr.noReplaced',
   'The key store refused the change.': 'keyerr.store',
+  'The browser refused to store the change.': 'keyerr.full',
   'A backup needs a passphrase.': 'unlock.problem.empty',
   'This is not an mccontrol key backup.': 'unlock.kind.unknown',
   'The file is not valid JSON.': 'unlock.kind.unknown',
@@ -52,7 +54,7 @@ const WANTED = {
   'Fingerprint or face unlock is not set up.': 'keyerr.fpOff',
 };
 // For whoever writes the page, never met by the person using it.
-const OURS = ['a seed is 32 bytes', 'a keyring needs a storage', 'Auto-lock is 5, 15 or 60 minutes, or when the tab closes.'];
+const OURS = ['no store named 9', 'a record needs an owner and an id', 'a seed is 32 bytes', 'a keyring needs a storage', 'Auto-lock is 5, 15 or 60 minutes, or when the tab closes.'];
 
 test('the list above is what the library says, no more and no less', () => {
   assert.deepEqual(refusals.filter((r) => !OURS.includes(r)).sort(), Object.keys(WANTED).filter((k) => refusals.includes(k)).sort());
@@ -82,8 +84,8 @@ for (const [sentence, wanted] of Object.entries(WANTED)) {
 
 test("the browser's own errors go by their name", () => {
   const named = (name) => Object.assign(new Error('See: https://www.w3.org/'), { name });
-  assert.match(keyText(say('sv'), named('NotAllowedError')), /du avbröt/);
-  assert.match(keyText(say('sv'), named('QuotaExceededError')), /vägrade spara/);
+  assert.match(keyText(say('sv'), named('NotAllowedError')), /kanske avbröt/);
+  assert.match(keyText(say('sv'), named('QuotaExceededError')), /kan vara full/);
   assert.equal(knownText((k) => k, named('SecurityError')), null);
   assert.equal(knownText((k) => k, named('toString')), null);
 });

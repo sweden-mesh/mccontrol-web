@@ -1486,5 +1486,6 @@
   "keyerr.fpNotMade": "Nothing was set up: the browser made no passkey.",
   "keyerr.fpUnusable": "The sign-in works, but it cannot unlock the key in this browser. Use the passphrase.",
   "keyerr.fpOff": "Unlocking with a fingerprint or face is not set up.",
-  "keyerr.fpCancelled": "Nothing was set up: you cancelled, or it took too long. Try again."
+  "keyerr.fpCancelled": "Nothing was set up. You may have cancelled, or it took too long. Try again, or use the passphrase.",
+  "keyerr.full": "The browser could not save. The disk may be full. Reload the page to see how things stand."
 }
