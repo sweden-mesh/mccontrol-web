@@ -389,3 +389,28 @@ test('unlocking and showing the private key: only a wrong passphrase is called t
   for (const form of [s.form, show]) assert.equal(await says(form, PASS), 'keyerr.none');
   s.leave();
 });
+
+test('setting up the fingerprint: a cancelled prompt does not blame the browser, one that cannot is named', async () => {
+  await setup({ round: false });
+  const { create } = passkey;
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'PublicKeyCredential');
+  globalThis.PublicKeyCredential = class {};
+  try {
+    const tab = keyScreen({ t: (k) => k, lang: 'en', signal: page.signal, announce() {}, notify() {}, route: 'key', args: [] });
+    document.body.append(tab);
+    await quiet();
+    const form = tab.all('form').find((f) => f.button('keyscreen.fingerprintTry'));
+    const says = async (name) => {
+      passkey.create = async () => { throw Object.assign(new Error('See: https://www.w3.org/'), { name }); };
+      form.all('input')[0].value = PASS;
+      await form.on.submit(SUBMIT);
+      return form.kids.at(-1).textContent;
+    };
+    assert.equal(await says('NotAllowedError'), 'keyerr.fpCancelled');
+    assert.equal(await says('SecurityError'), 'keyscreen.fingerprintNo');
+    assert.equal((await here.status()).fingerprint, false);
+  } finally {
+    passkey.create = create;
+    if (had) Object.defineProperty(globalThis, 'PublicKeyCredential', had); else delete globalThis.PublicKeyCredential;
+  }
+});

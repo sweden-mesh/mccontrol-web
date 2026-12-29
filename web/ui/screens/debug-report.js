@@ -3,6 +3,7 @@
 import { h } from '../dom.js';
 import { tabScreen } from './key-kit.js';
 import { collectReport, debugLog } from '../debug.js';
+import { keyText } from '../key-errors.js';
 
 export function render(ctx) {
   const { t } = ctx;
@@ -32,7 +33,7 @@ export function render(ctx) {
       download.disabled = false;
       status.textContent = t('debug.built', { kb: Math.max(1, Math.round(text.length / 1024)) });
     } catch (err) {
-      status.textContent = t('debug.failed', { reason: err?.message || String(err) });
+      status.textContent = t('debug.failed', { reason: keyText(t, err) });
     } finally {
       build.disabled = false;
     }

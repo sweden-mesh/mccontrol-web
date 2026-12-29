@@ -6,7 +6,7 @@
 import { h } from '../dom.js';
 import { download } from './node-kit.js';
 import { copyButton, errorLine, groupedHex, passField, qrSvg, showPassphrases, useStyles } from './key-kit.js';
-import { keyText } from '../key-errors.js';
+import { keyText, knownText } from '../key-errors.js';
 import { currentHandle, keyring, keyStatus, onKeyStatus } from './key-session.js';
 import { isDemo } from '../demo/mode.js';
 import { passProblem, MIN } from './unlock.js';
@@ -247,7 +247,7 @@ export function render(ctx) {
         await ring.enableFingerprint(pass.input.value);
         ctx.notify(t('keyscreen.fingerprintOn'));
       } catch (ex) {
-        err.textContent = /passphrase is wrong/.test(ex.message) ? keyText(t, ex) : t('keyscreen.fingerprintNo', { reason: keyText(t, ex) });
+        err.textContent = knownText(t, ex) ?? t('keyscreen.fingerprintNo', { reason: ex.message });
       } finally { busy(go, false); }
     });
     return block('fp-title', t('keyscreen.fingerprint'), h('p', {}, t('keyscreen.fingerprintBody')),
