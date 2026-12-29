@@ -201,9 +201,11 @@ export function createJobs({
     const outcome = unknown || result?.verified === false ? 'unknown' : !result ? 'silent' : result.ok ? 'ok' : 'refused';
     const read = outcome === 'ok' ? refusedCount(command, result.reply) : null;
     if (!MESH_ROADS.includes(road) && read === null) return [];
-    const kept = (await stores.devices.get(device.node))?.silence || null;
-    const next = step(kept, road, outcome, direct, read);
-    await stores.devices.update(device.node, { silence: next.state });
+    let next;
+    await stores.devices.update(device.node, (d) => {
+      next = step(d.silence || null, road, outcome, direct, read);
+      return { silence: next.state };
+    });
     return advice(road, outcome, next.state.direct, next.before, next.after);
   }
 
@@ -436,29 +438,27 @@ export function createJobs({
     const result = r?.name === 'answered' ? meshAnswer(keys, r.response, device.node, command, counter) : null;
     const info = { relay: via.node, relayName: label(via), route, status: r ? (r.name || `unknown-${r.status}`) : null,
       sent: r ? r.sent : null, snr: r && r.snr !== null ? r.snr / 4 : null, ...(via.guest ? { guest: true } : {}) };
-    {
+    const at = new Date(now()).toISOString();
+    await stores.devices.updateListed(device.node, (d) => {
       // Two in a row with no answer move this relay to the end of the target's list (relay.js).
-      const fresh = (await stores.devices.get(device.node)) || device;
-      const misses = relayMisses(fresh, via.node, r ? info.status : null);
-      if (JSON.stringify(misses) !== JSON.stringify(fresh.relayMisses || {})) await stores.devices.update(device.node, { relayMisses: misses });
-    }
-    if (r) {
-      const fresh = (await stores.devices.get(device.node)) || device;
-      const before = fresh.relayPaths?.[via.node] || null;
-      const kept = keptRelayPath(before, { route, status: r.name, at: new Date(now()).toISOString(),
-        taught: r.pathLen !== null ? { pathLen: r.pathLen, path: toHex(r.path, true) } : null });
-      if (kept !== before) {
-        const paths = { ...(fresh.relayPaths || {}) };
-        if (kept) paths[via.node] = kept; else delete paths[via.node];
-        await stores.devices.update(device.node, { relayPaths: paths });
+      const changes = {};
+      const misses = relayMisses(d, via.node, r ? info.status : null);
+      if (d.relayMisses || Object.keys(misses).length) changes.relayMisses = misses;
+      if (r) {
+        const before = d.relayPaths?.[via.node] || null;
+        const kept = keptRelayPath(before, { route, status: r.name, at,
+          taught: r.pathLen !== null ? { pathLen: r.pathLen, path: toHex(r.path, true) } : null });
+        if (kept !== before) {
+          changes.relayPaths = { ...(d.relayPaths || {}) };
+          if (kept) changes.relayPaths[via.node] = kept; else delete changes.relayPaths[via.node];
+        }
       }
-    }
-    // An answer to a zero-hop send came straight from the node: this relay hears it, at this signal.
-    if (r?.name === 'answered' && route === 'neighbour') {
-      const fresh = (await stores.devices.get(device.node)) || device;
-      await stores.devices.update(device.node, { relayHears: { ...(fresh.relayHears || {}),
-        [via.node]: { hears: true, snr: info.snr, at: new Date(now()).toISOString() } } });
-    }
+      // An answer to a zero-hop send came straight from the node: this relay hears it, at this signal.
+      if (r?.name === 'answered' && route === 'neighbour') {
+        changes.relayHears = { ...(d.relayHears || {}), [via.node]: { hears: true, snr: info.snr, at } };
+      }
+      return changes;
+    });
     if (r?.name === 'off' && !via.guest && via.alive) await stores.devices.update(via.node, { alive: (kept) => ({ ...kept, relay: false }) });
     const kept = { node: info.relay, route, status: info.status, sent: info.sent, snr: info.snr };
     // Only 'answered' and 'no-answer' say the relay sent; one that said nothing, or 'replay', may have.
@@ -755,9 +755,8 @@ export function createJobs({
     const result = out.outcomes[0]?.result || null;
     const found = result?.ok && result.verified !== false ? hearsTarget(result.reply, device.key || device.node) : null;
     if (found) {
-      const fresh = (await stores.devices.get(device.node)) || device;
-      await stores.devices.update(device.node, { relayHears: { ...(fresh.relayHears || {}),
-        [via.node]: { hears: found.hears, snr: found.snr, at: new Date(now()).toISOString() } } });
+      const heard = { hears: found.hears, snr: found.snr, at: new Date(now()).toISOString() };
+      await stores.devices.updateListed(device.node, (d) => ({ relayHears: { ...(d.relayHears || {}), [via.node]: heard } }));
     }
     return { result, hears: found ? found.hears : null };
   }
@@ -813,7 +812,7 @@ export function createJobs({
         progress: (elapsed, all, ours) => { onProgress?.({ phase: 'waiting', elapsed, total: all, answered: ours.length }); return Boolean(signal?.aborted); },
       });
       const tried = (await stores.meta.get(TRIED)) || {};
-      const triedBefore = JSON.stringify(tried);
+      const triedNow = {};
       const announced = {};
       for (const [key, payload] of [...store].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
         if (seen[key]?.state === 'ours') continue;       // a node with an alive message of its own needs no announce
@@ -826,10 +825,10 @@ export function createJobs({
           continue;
         }
         const e = openNodeWith(handle, secrets, key, payload);
-        tried[key] = e ? `${stamp}!` : stamp;
+        triedNow[key] = e ? `${stamp}!` : stamp;
         if (e) announced[key] = e;
       }
-      if (JSON.stringify(tried) !== triedBefore) await stores.meta.set(TRIED, tried);
+      if (Object.keys(triedNow).length) await stores.meta.change(TRIED, (kept) => ({ ...kept, ...triedNow }));
       if (Object.keys(secrets).length !== before) await saveSecrets(secrets);
       const devices = await stores.devices.list();
       const byKey = new Map(devices.filter((d) => d.key).map((d) => [d.key.toUpperCase(), d]));

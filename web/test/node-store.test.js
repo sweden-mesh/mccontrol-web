@@ -27,6 +27,7 @@ import { demoWorld, seedDemo } from '../lib/demo/world.js';
 import { demoBeacon } from '../lib/demo/beacon-world.js';
 import { createMqttClient } from '../lib/protocol/mqtt-client.js';
 import { data } from './protocol-helpers.js';
+import { otherTab } from './other-tab.js';
 import { aliveFields, connectVia, mcc3Broker } from './mcc3-fakes.js';
 
 const V = JSON.parse(readFileSync(new URL('./malive-vectors.json', import.meta.url), 'utf8'));
@@ -290,9 +291,9 @@ const rules = rulesFrom(Object.fromEntries(['brokers', 'cautions', 'commands', '
 const OBSERVER21 = 'v1.18.0-lou-21-arrc-observer-0';
 const catcherAlive = () => mcc3.sealAlive(mcc3.ownerKeys(owner, CATCHER), aliveFields({ name: 'DEMO-Observer' }));
 
-async function setup(retained, devices = [], { names = {}, relays = [], onName = null, wrap = (x) => x } = {}) {
+async function setup(retained, devices = [], { names = {}, relays = [], onName = null, wrap = (x) => x, db = memoryDb() } = {}) {
   newSession();
-  const stores = openStores(memoryDb(), 'C'.repeat(64));
+  const stores = openStores(db, 'C'.repeat(64));
   for (const d of devices) {
     const { set, ...add } = d;
     await stores.devices.add(add);
@@ -454,6 +455,14 @@ test('the newest announce is kept on a node you have; a name you typed stays; an
   const later = await setup({ [mcc3.nodeTopic(NODE)]: X.entry }, [{ node: NODE, key: NODE, region: '', name: 'cabin', set: { heard: d.heard } }]);
   await later.jobs.discoverAlive({ waitSecs: 0.3 });
   assert.equal((await later.stores.devices.get(NODE.slice(0, 8))).heard.sequence, 2);
+});
+
+test('two tabs: the announces the other one has tried stay tried when this one keeps its own', async () => {
+  const tab = otherTab(memoryDb(), 'meta', TRIED, (r, n) => ({ ...r, value: { ...r?.value, [`other${n}`]: '1.1.0' } }));
+  const { jobs, stores } = await setup({ [mcc3.nodeTopic(NODE)]: X.entry }, [], { db: tab.db });
+  await jobs.discoverAlive({ waitSecs: 0.3 });
+  tab.sleep();
+  assert.deepEqual(Object.keys(await stores.meta.get(TRIED)).sort(), [NODE, ...Array.from({ length: tab.times() }, (_, i) => `other${i + 1}`)].sort());
 });
 
 test('a node you remove stays out on this device; its entry stays in the store', async () => {

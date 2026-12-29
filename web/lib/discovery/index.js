@@ -180,18 +180,36 @@ export function createDiscovery({
     }, delay);
   }
 
+  // Counts a run in `region` (or the alive scan) before it starts: a run that fails half-way may still
+  // have published. The limits are looked at in the step that counts it, so two tabs can't both take
+  // the last one of the hour. Returns why it may not run, or null when it is counted.
+  async function claim(region, force) {
+    let why = null;
+    await stores.meta.change(META.runs, (kept) => {
+      const now = clock.now();
+      const runs = pruned(kept || {}, now);
+      const last = newest(runs[region]);
+      const inHour = (r) => (runs[r] || []).filter((t) => now - t < HOUR_MS);
+      const hour = Object.keys(runs).filter((r) => r !== ALIVE && inHour(r).length);
+      const wait = region === ALIVE ? aliveCooldownMs : cooldownMs;
+      why = null;
+      if (!force && last !== null && now - last < wait) why = 'wait';
+      else if (region !== ALIVE && inHour(region).length >= runsPerHour) why = 'recent';
+      else if (region !== ALIVE && !hour.includes(region) && hour.length >= regionsPerHour) why = 'cap';
+      if (why) return runs;
+      return { ...runs, [region]: region === ALIVE ? [now] : [...(runs[region] || []), now] };
+    });
+    return why;
+  }
+
   async function work({ force, signal, onProgress }) {
     const now = clock.now();
     const { regions: list } = await regions();
-    let runs = pruned(await readRuns(), now);
+    const before = pruned(await readRuns(), now);
     const outcome = { at: now, regions: [], alive: null, added: [], known: 0, ignored: 0, rejected: [], failed: [], skipped: [], undone: false };
-    const inHour = () => new Set(Object.entries(runs).filter(([r, l]) => r !== ALIVE && l.some((t) => clock.now() - t < HOUR_MS)).map(([r]) => r));
 
     // The alive scan: free (it only reads), so every run has one.
-    const lastAlive = newest(runs[ALIVE]);
-    if (force || lastAlive === null || clock.now() - lastAlive >= aliveCooldownMs) {
-      runs = { ...runs, [ALIVE]: [clock.now()] };
-      await stores.meta.set(META.runs, runs);
+    if (!(await claim(ALIVE, force))) {
       set({ progress: { region: null, elapsed: 0, total: 0, answered: 0 } });
       try {
         const found = await jobs.discoverAlive({
@@ -219,19 +237,12 @@ export function createDiscovery({
     }
 
     // Never searched first, then the longest ago: under the cap every region gets its turn.
-    const order = [...list].sort((a, b) => (newest(runs[a]) ?? -Infinity) - (newest(runs[b]) ?? -Infinity));
+    const order = [...list].sort((a, b) => (newest(before[a]) ?? -Infinity) - (newest(before[b]) ?? -Infinity));
     for (const region of order) {
       if (signal?.aborted) break;
-      const mine = (runs[region] || []).filter((t) => clock.now() - t < HOUR_MS);
-      const last = newest(runs[region]);
-      if (!force && last !== null && clock.now() - last < cooldownMs) continue;
-      if (mine.length >= runsPerHour) { outcome.skipped.push({ region, reason: 'recent' }); continue; }
-      const hour = inHour();
-      if (!hour.has(region) && hour.size >= regionsPerHour) { outcome.skipped.push({ region, reason: 'cap' }); continue; }
-
-      // Counted before the broadcast: a run that fails half-way may still have published.
-      runs = { ...runs, [region]: [...(runs[region] || []), clock.now()] };
-      await stores.meta.set(META.runs, runs);
+      const why = await claim(region, force);
+      if (why === 'wait') continue;
+      if (why) { outcome.skipped.push({ region, reason: why }); continue; }
       outcome.regions.push(region);
       set({ progress: { region, elapsed: 0, total: 0, answered: 0 } });
 
@@ -298,7 +309,8 @@ export function createDiscovery({
       await stores.devices.remove(a.node);
       removed.push(a);
     }
-    await stores.meta.set(META.added, []);
+    // What a run in another tab added meanwhile can still be undone.
+    await stores.meta.change(META.added, (kept) => (kept || []).filter((k) => !added.some((a) => a.node === k.node)));
     await refreshState(state.last ? { last: Object.freeze({ ...state.last, undone: true }) } : {});
     return removed;
   }

@@ -110,6 +110,57 @@ async function makeRoom(stores, node, got) {
 
 const only = (key, e) => ({ ...empty(), nodes: { [key]: e } });
 
+// What the book's fields `f` change in the device `d`, and their stamps. `all`: every device kept here.
+function taken(d, f, all) {
+  const mine = deviceFields(d, relayKeys(all));
+  const changes = {};
+  const stamps = {};
+  const others = all.filter((x) => x.node !== d.node);
+  for (const name of BOOK_FIELDS) {
+    const got = f[name];
+    if (!stamped(got) || !wins(got, mine[name] || [null, (d.bookAt || {})[name] || 0])) continue;
+    let value = got[0];
+    if (name === 'name' && value === '' && standsIn(d)) continue;   // cleared elsewhere: the node's own name may stay
+    if (name === 'name' && (typeof value !== 'string' || (value !== '' && others.some((x) => x.name.toLowerCase() === value.trim().toLowerCase())))) continue;
+    if (name === 'ver' && typeof value !== 'string') continue;
+    if (name === 'meshOnly' && ![true, false, null].includes(value)) continue;
+    if (name === 'relayChoice') {
+      if (value !== null && !(isObj(value) && KEY.test(value.relay || '') && typeof value.route === 'string')) continue;
+      value = value && { relay: value.relay.slice(0, 8), route: value.route };
+    }
+    changes[name] = name === 'name' ? value.trim().slice(0, 40) : name === 'ver' ? value.slice(0, 60) : value;
+    stamps[name] = got[1];
+  }
+  const hears = { ...(d.relayHears || {}) };
+  for (const [relay, got] of Object.entries(isObj(f.relayHears) ? f.relayHears : {})) {
+    if (!KEY.test(relay) || !stamped(got) || !isObj(got[0])) continue;
+    const r8 = relay.slice(0, 8);
+    const here = hears[r8];
+    if (here && !wins(got, [{ hears: here.hears, snr: here.snr ?? null }, epoch(here.at)])) continue;
+    hears[r8] = { hears: got[0].hears, snr: got[0].snr ?? null, at: isoOf(got[1]) };
+  }
+  if (JSON.stringify(hears) !== JSON.stringify(d.relayHears || {})) changes.relayHears = hears;
+  const paths = { ...(d.relayPaths || {}) };
+  const gone = { ...(d.relayPathsGone || {}) };
+  for (const [relay, got] of Object.entries(isObj(f.relayPaths) ? f.relayPaths : {})) {
+    if (!KEY.test(relay) || !stamped(got)) continue;
+    const r8 = relay.slice(0, 8);
+    const t = paths[r8] ? epoch(paths[r8].at) : (gone[r8] ?? -1);
+    if (got[1] <= t) continue;
+    const value = got[0];
+    if (value === null) {
+      delete paths[r8];
+      gone[r8] = got[1];
+    } else if (isObj(value) && Number.isInteger(value.len) && typeof value.path === 'string' && /^[0-9a-fA-F]*$/.test(value.path)) {
+      paths[r8] = { pathLen: value.len, path: value.path.toUpperCase(), at: isoOf(got[1]) };
+      delete gone[r8];
+    }
+  }
+  if (JSON.stringify(paths) !== JSON.stringify(d.relayPaths || {})) changes.relayPaths = paths;
+  if (JSON.stringify(gone) !== JSON.stringify(d.relayPathsGone || {})) changes.relayPathsGone = gone;
+  return { changes, stamps };
+}
+
 // The merged book into the stores: a listed node not here is added (named when the name is free),
 // a newer field replaces this one's, a node removed in the book is forgotten here. A node kept out
 // on this device alone (discovery's undo, keepOut) is not added back. Returns how many devices changed.
@@ -139,54 +190,19 @@ export async function bookTake(stores, merged) {
       const name = want && !all.some((x) => x.name.toLowerCase() === want.toLowerCase()) ? want : '';
       d = await stores.devices.add({ node: key, key, region: '', name, bookAt: name ? { name: f.name[1] } : {} });
     }
-    const mine = deviceFields(d, relayKeys(all));
-    const changes = {};
     const stamps = {};
-    const others = all.filter((x) => x.node !== d.node);
-    for (const name of BOOK_FIELDS) {
-      const got = f[name];
-      if (!stamped(got) || !wins(got, mine[name] || [null, (d.bookAt || {})[name] || 0])) continue;
-      let value = got[0];
-      if (name === 'name' && value === '' && standsIn(d)) continue;   // cleared elsewhere: the node's own name may stay
-      if (name === 'name' && (typeof value !== 'string' || (value !== '' && others.some((x) => x.name.toLowerCase() === value.trim().toLowerCase())))) continue;
-      if (name === 'ver' && typeof value !== 'string') continue;
-      if (name === 'meshOnly' && ![true, false, null].includes(value)) continue;
-      if (name === 'relayChoice') {
-        if (value !== null && !(isObj(value) && KEY.test(value.relay || '') && typeof value.route === 'string')) continue;
-        value = value && { relay: value.relay.slice(0, 8), route: value.route };
-      }
-      changes[name] = name === 'name' ? value.trim().slice(0, 40) : name === 'ver' ? value.slice(0, 60) : value;
-      stamps[name] = got[1];
+    let changed = false;
+    if (Object.keys(taken(d, f, all).changes).length) {
+      // Compared again in the step that saves: a change made here meanwhile may be the newer one.
+      const kept = await stores.devices.updateListed(d.node, (now) => {
+        const out = taken(now, f, all);
+        Object.assign(stamps, out.stamps);
+        changed = Object.keys(out.changes).length > 0;
+        return out.changes;
+      }, { fromBook: stamps });
+      if (!kept) continue;
     }
-    const hears = { ...(d.relayHears || {}) };
-    for (const [relay, got] of Object.entries(isObj(f.relayHears) ? f.relayHears : {})) {
-      if (!KEY.test(relay) || !stamped(got) || !isObj(got[0])) continue;
-      const r8 = relay.slice(0, 8);
-      const here = hears[r8];
-      if (here && !wins(got, [{ hears: here.hears, snr: here.snr ?? null }, epoch(here.at)])) continue;
-      hears[r8] = { hears: got[0].hears, snr: got[0].snr ?? null, at: isoOf(got[1]) };
-    }
-    if (JSON.stringify(hears) !== JSON.stringify(d.relayHears || {})) changes.relayHears = hears;
-    const paths = { ...(d.relayPaths || {}) };
-    const gone = { ...(d.relayPathsGone || {}) };
-    for (const [relay, got] of Object.entries(isObj(f.relayPaths) ? f.relayPaths : {})) {
-      if (!KEY.test(relay) || !stamped(got)) continue;
-      const r8 = relay.slice(0, 8);
-      const t = paths[r8] ? epoch(paths[r8].at) : (gone[r8] ?? -1);
-      if (got[1] <= t) continue;
-      const value = got[0];
-      if (value === null) {
-        delete paths[r8];
-        gone[r8] = got[1];
-      } else if (isObj(value) && Number.isInteger(value.len) && typeof value.path === 'string' && /^[0-9a-fA-F]*$/.test(value.path)) {
-        paths[r8] = { pathLen: value.len, path: value.path.toUpperCase(), at: isoOf(got[1]) };
-        delete gone[r8];
-      }
-    }
-    if (JSON.stringify(paths) !== JSON.stringify(d.relayPaths || {})) changes.relayPaths = paths;
-    if (JSON.stringify(gone) !== JSON.stringify(d.relayPathsGone || {})) changes.relayPathsGone = gone;
-    if (Object.keys(changes).length && !(await stores.devices.updateListed(d.node, changes, { fromBook: stamps }))) continue;
-    if (fresh || Object.keys(changes).length) took += 1;
+    if (fresh || changed) took += 1;
   }
   return took;
 }

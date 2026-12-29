@@ -18,6 +18,7 @@ import { newSession } from '../lib/protocol/plane.js';
 import * as mcc3 from '../lib/protocol/mcc3.js';
 import { openCompanion } from '../lib/mesh/companion.js';
 import { data } from './protocol-helpers.js';
+import { otherTab } from './other-tab.js';
 import { fakeTransport } from './jobs-fakes.js';
 import { fakeCompanion } from './mesh-fakes.js';
 import { connectVia, mcc3Broker, nodeKey, otherNodeKey, ownerKey } from './mcc3-fakes.js';
@@ -50,9 +51,9 @@ const ring = () => {
 };
 
 // The relay and one target behind it; `target` and `relay` change the devices, `radio` the fake relay.
-async function setup({ target = {}, relay = {}, radio = {}, behind = {}, companion = null, plane = undefined, extra = [] } = {}) {
+async function setup({ target = {}, relay = {}, radio = {}, behind = {}, companion = null, plane = undefined, extra = [], db = memoryDb() } = {}) {
   newSession();
-  const stores = openStores(memoryDb(), 'C'.repeat(64));
+  const stores = openStores(db, 'C'.repeat(64));
   await stores.devices.add({ node: RELAY, key: RELAY, region: '', name: 'relay' });
   const { answer = undefined, ...relayDevice } = relay;
   await stores.devices.update(R, { ver: OBSERVER20, alive: aliveNow(), ...relayDevice });
@@ -608,4 +609,65 @@ test('a kept relay path: a flood-taught one waits; two silent sends along the ke
   assert.equal(keptRelayPath({ ...old, fails: 1 }, { route: 'path', status: 'answered', at }).fails, undefined);
   const busy = { ...old, fails: 1 };
   assert.equal(keptRelayPath(busy, { route: 'path', status: 'busy', at }), busy);
+});
+
+test('two tabs: what the other one found about the relays, or counted, stays when a send keeps its own', async () => {
+  // Each time this tab looks at the node, the other one has a finding about one more relay.
+  const db = memoryDb();
+  const tab = otherTab(db, 'devices', T, (d, n) => ({ ...d,
+    relayMisses: { ...d.relayMisses, [`m${n}`]: 1 },
+    relayPaths: { ...d.relayPaths, [`p${n}`]: { pathLen: 1, path: 'AB', at: iso(1) } },
+    relayHears: { ...d.relayHears, [`h${n}`]: { hears: true, snr: 1, at: iso(1) } } }));
+  tab.sleep();
+  const { jobs, stores, fakeRelay } = await setup({ db: tab.db, behind: { taught: { pathLen: 1, path: 'CD' } } });
+  // `mine`: what this tab's own relay adds in each of the three
+  const during = async (act, mine) => {
+    tab.wake(); await act(); tab.sleep();
+    const d = await stores.devices.get(T);
+    for (const [field, letter] of [['relayMisses', 'm'], ['relayPaths', 'p'], ['relayHears', 'h']]) {
+      const theirs = Array.from({ length: tab.times() }, (_, i) => `${letter}${i + 1}`);
+      assert.deepEqual(Object.keys(d[field]).sort(), [...theirs, ...(mine.includes(field) ? [R] : [])].sort(), field);
+    }
+    return d;
+  };
+  const send = (route) => jobs.send({ command: 'get name', nodes: [T], road: 'relay', relay: via(route), confirmed: true });
+  await during(() => jobs.checkNeighbours({ relay: R, target: T }), []);           // its answer names nobody: nothing kept
+  await during(() => send('neighbour'), ['relayHears', 'relayPaths']);
+  fakeRelay.targets = [];
+  const d = await during(() => send('neighbour'), ['relayMisses', 'relayPaths', 'relayHears']);
+  assert.equal(d.relayMisses[R], 1);
+});
+
+test('two tabs: a neighbour list read here keeps what the other tab found', async () => {
+  const db = memoryDb();
+  const tab = otherTab(db, 'devices', T, (d, n) => ({ ...d, relayHears: { ...d.relayHears, [`h${n}`]: { hears: false } } }));
+  tab.sleep();
+  const { jobs, stores } = await setup({ db: tab.db, relay: { answer: () => ({ code: 0, reply: `${T}:60:20` }) } });
+  tab.wake();
+  assert.equal((await jobs.checkNeighbours({ relay: R, target: T })).hears, true);
+  tab.sleep();
+  assert.equal(Object.keys((await stores.devices.get(T)).relayHears).length, tab.times() + 1);
+});
+
+test('two tabs: silences are counted from the count kept at that moment', async () => {
+  // Each time this tab looks at the node, the other one has had a direct send without an answer too.
+  const db = memoryDb();
+  const tab = otherTab(db, 'devices', T, (d) => ({ ...d, silence: { ...d.silence, direct: (d.silence?.direct || 0) + 1 } }));
+  tab.sleep();
+  const { jobs, stores, fakeRelay } = await setup({ db: tab.db, target: { relayPaths: { [R]: { pathLen: 1, path: 'AB', at: iso(5) } } } });
+  fakeRelay.targets = [];
+  const send = () => jobs.send({ command: 'get name', nodes: [T], road: 'relay', relay: via('path') });
+  await send();
+  assert.equal((await stores.devices.get(T)).silence.direct, 1);
+  tab.wake(); await send(); tab.sleep();
+  assert.equal((await stores.devices.get(T)).silence.direct, 2 + tab.times());
+});
+
+test('a node removed while a relay answers is not brought back by the answer', async () => {
+  let s = null;
+  let removed = null;
+  s = await setup({ target: { relayMisses: { [R]: 1 } }, behind: { answer: () => { removed = s.stores.devices.remove(T); return { code: 0, reply: '> x' }; } } });
+  await assert.rejects(s.jobs.send({ command: 'get name', nodes: [T], road: 'relay', relay: via('neighbour') }), /No such node/);
+  await removed;
+  assert.equal(await s.stores.devices.get(T), undefined);
 });

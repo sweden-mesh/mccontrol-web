@@ -156,7 +156,7 @@ export function createRefresh({
     const now = clock.now();
     let updated = 0; let unknown = 0; let failed = 0; let error = null;
     const onBeacon = [];
-    const due = new Set((await stores.meta.get(META.verDue)) || []);
+    const due = [];                                       // found in this pass
     for (const d of await stores.devices.list()) {
       try {
         const item = await beacon.findNode(d.key || d.node);
@@ -166,7 +166,7 @@ export function createRefresh({
           try { observer = await beacon.observer(oid); } catch (e) { if (e?.code !== 'unknown') throw e; }
         }
         const fleet = fleetFrom(item, observer, now);
-        if (d.fleet?.firmware && fleet.firmware && d.fleet.firmware !== fleet.firmware) due.add(d.node);
+        if (d.fleet?.firmware && fleet.firmware && d.fleet.firmware !== fleet.firmware) due.push(d.node);
         await stores.devices.update(d.node, { fleet, observerId: oid || d.observerId || null });
         updated += 1;
         if (fleet.beaconId) onBeacon.push({ node: d.node, key: d.key, beaconId: fleet.beaconId });
@@ -182,7 +182,7 @@ export function createRefresh({
         }
       }
     }
-    await stores.meta.set(META.verDue, [...due]);
+    if (due.length) await stores.meta.change(META.verDue, (kept) => [...new Set([...(kept || []), ...due])]);
     try { await polledPass(onBeacon); } catch (e) { error ??= e?.message || String(e); }
     await stores.meta.set(META.beaconAt, now);
     return { lastRun: now, updated, unknown, failed, error };
@@ -228,9 +228,8 @@ export function createRefresh({
     }
     const sent = [];
     for (const d of due) {
-      const tried = (await stores.meta.get(META.verTried)) || {};
-      await stores.meta.set(META.verTried, { ...tried, [d.node]: clock.now() });
-      await stores.meta.set(META.verDue, ((await stores.meta.get(META.verDue)) || []).filter((n) => n !== d.node));
+      await stores.meta.change(META.verTried, (tried) => ({ ...tried, [d.node]: clock.now() }));
+      await stores.meta.change(META.verDue, (kept) => (kept || []).filter((n) => n !== d.node));
       try {
         const out = await jobs.send({ command: 'ver', nodes: [d.node], road: 'mqtt' });
         const o = out.outcomes?.[0];

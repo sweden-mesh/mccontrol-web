@@ -127,7 +127,7 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
   // The device `existing` with the changes `given` (see devices.update), and whether the book is to be
   // told. Not async: it runs inside the step that saves it.
   function updated(existing, given, { fromBook, ownName, others, doc }) {
-    const changes = { ...given };
+    const changes = { ...(typeof given === 'function' ? given(existing) : given) };
     if (typeof changes.alive === 'function') changes.alive = changes.alive(existing.alive || null);
     // The last counter the node took never goes back, also when this alive was read before the one kept.
     const took = Math.max(Number(existing.alive?.last_counter) || 0, Number(changes.alive?.last_counter) || 0);
@@ -212,7 +212,10 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
         lastSent: null, lastHeard: null, lastResult: null, reads: {}, fleet: null, observerId: null,
         bookAt: bookAt || (clean ? { name: ownName ? OWN_NAME_AT : await bookStamp(whole, 'name') } : {}),
       });
-      await db.put('devices', record);
+      await db.change('devices', me, id, (was) => {     // another tab may have added it since `all` was read
+        if (was) throw new Error('That node is already in the list.');
+        return record;
+      });
       if (!bookAt && whole) bookChanged();
       return record;
     },
@@ -223,12 +226,15 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
     // and not by the caller, whose device may be from before an answer or a merge.
     // `alive` can be a function of the alive kept at that moment: a send that knows one thing of it (its
     // state, its relaying) must not put back an older last_counter.
+    // `given` itself can be a function (not async) of the whole device kept at that moment: for a change
+    // that builds on what is there (one relay's entry among several, a count).
     // Read, changed and saved as one step: a node removed or changed meanwhile stays so. What it is
     // compared with, the other nodes' names and the book, is read before that step.
     async update(node, given, { fromBook = null, ownName = false } = {}) {
       const id = String(node || '').toUpperCase();
-      const others = 'name' in given ? (await devices.list()).filter((d) => d.id !== id) : [];
-      const doc = BOOK_FIELDS.some((f) => f in given) ? (await book.state()).doc : null;
+      const open = typeof given === 'function';         // what it changes is known only inside the step
+      const others = open || 'name' in given ? (await devices.list()).filter((d) => d.id !== id) : [];
+      const doc = open || BOOK_FIELDS.some((f) => f in given) ? (await book.state()).doc : null;
       let tell = false;
       const record = await oneStep(id, (existing) => {
         const out = updated(existing, given, { fromBook, ownName, others, doc });
@@ -270,7 +276,8 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
       const id = String(node || '').toUpperCase();
       await db.remove('devices', me, id);
       for (const g of await db.list('groups', me)) {
-        if (g.members.includes(id)) await db.put('groups', stamp({ ...g, members: g.members.filter((m) => m !== id) }, g));
+        if (!g.members.includes(id)) continue;
+        try { await groups.change(g.id, { remove: [id] }); } catch (e) { if (await db.get('groups', me, g.id)) throw e; }   // the group removed meanwhile
       }
     },
 
@@ -297,19 +304,18 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
     async create(name, members = []) {
       const id = validName(name);
       if (!id) throw new Error("A group's name is one word: letters, digits, - _ .");
-      if (await db.get('groups', me, id)) throw new Error(`A group named ${id} already exists.`);
-      const record = stamp({ id, members: [...new Set(members.map((m) => String(m).toUpperCase()))] });
-      await db.put('groups', record);
-      return record;
+      return db.change('groups', me, id, (existing) => {
+        if (existing) throw new Error(`A group named ${id} already exists.`);
+        return stamp({ id, members: [...new Set(members.map((m) => String(m).toUpperCase()))] });
+      });
     },
     async change(name, { add = [], remove = [] } = {}) {
-      const existing = await db.get('groups', me, validName(name));
-      if (!existing) throw new Error(`No group named ${name}.`);
       const out = new Set(remove.map((m) => String(m).toUpperCase()));
-      const members = [...new Set([...existing.members, ...add.map((m) => String(m).toUpperCase())])].filter((m) => !out.has(m));
-      const record = stamp({ ...existing, members }, existing);
-      await db.put('groups', record);
-      return record;
+      return db.change('groups', me, validName(name) || '', (existing) => {
+        if (!existing) throw new Error(`No group named ${name}.`);
+        const members = [...new Set([...existing.members, ...add.map((m) => String(m).toUpperCase())])].filter((m) => !out.has(m));
+        return stamp({ ...existing, members }, existing);
+      });
     },
     async remove(name) {
       const id = validName(name);
@@ -477,8 +483,7 @@ export function openStores(db, owner, { now = () => Date.now(), defaultSets = {}
       const k = nodeKeyOf(key);
       const rows = points.map((p) => ({ ...p, node: k, owner: me, id: readings.idOf({ ...p, node: k }) }));
       if (rows.length) await db.putAll('readings', rows);
-      const was = await readings.cursor(k);
-      if (seenTo !== null && (was === null || seenTo > was)) await meta.set(`readings.${k}`, seenTo);
+      if (seenTo !== null) await meta.change(`readings.${k}`, (was) => Math.max(was ?? seenTo, seenTo));
     },
     // Oldest first, arrival from..to inclusive (Unix seconds).
     list: (key, from = 0, to = 0xffffffff) => {

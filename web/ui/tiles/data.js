@@ -68,9 +68,10 @@ export function markSeen(seen, ids) {
   const now = [...new Set([...(seen?.ids || []), ...ids])].slice(-SEEN_IDS);
   return { upTo: seen?.upTo || null, ids: now };
 }
-export function markAllSeen(events) {
-  const upTo = events.reduce((m, e) => (e.at > m ? e.at : m), '');
-  return { upTo: upTo || null, ids: [] };
+// `seen`: what is kept already, by another tab too; it never goes back.
+export function markAllSeen(events, seen = null) {
+  const upTo = events.reduce((m, e) => (e.at > m ? e.at : m), seen?.upTo || '');
+  return { upTo: upTo || null, ids: seen?.ids || [] };
 }
 // HISTORY's view (W-25d): the selected node's results, or every node's when none is selected (or
 // the selected one is not among the owner's nodes).

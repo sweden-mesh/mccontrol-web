@@ -91,8 +91,8 @@ function fill(ctx, svc, body) {
 
   markAll.addEventListener('click', async () => {
     // Every node's: all up to the newest. One node's: only its own, the others stay new.
-    const seen = await svc.stores.meta.get('resultsSeen');
-    await svc.stores.meta.set('resultsSeen', scope ? markSeen(seen, shownNew.map((e) => e.id)) : markAllSeen(shownNew));
+    const shown = shownNew;
+    await svc.stores.meta.change('resultsSeen', (seen) => (scope ? markSeen(seen, shown.map((e) => e.id)) : markAllSeen(shown, seen)));
     ctx.announce(ctx.t(scope ? 'tile.nodeSeen' : 'tile.allSeen'));
     dataChanged('seen');
   }, { signal: ctx.signal });
@@ -162,7 +162,7 @@ export const resultModal = Object.freeze({
           pair(ctx.t('tile.topic'), e.topic ? h('code', {}, e.topic) : null)),
         h('p', { class: 'row wrap' }, open, e.node ? h('a', { class: 'tool', href: `#history/${e.node}` }, ctx.t('tile.history')) : null));
       const seen = await svc.stores.meta.get('resultsSeen');
-      if (!isSeen(e, seen)) { await svc.stores.meta.set('resultsSeen', markSeen(seen, [e.id])); dataChanged('seen'); }
+      if (!isSeen(e, seen)) { await svc.stores.meta.change('resultsSeen', (kept) => markSeen(kept, [e.id])); dataChanged('seen'); }
     });
     return h('section', { class: 'result-modal', 'aria-labelledby': 'result-title' }, heading, body);
   },
