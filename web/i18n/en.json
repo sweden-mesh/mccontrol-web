@@ -573,6 +573,7 @@
   "unlock.show": "Show passphrase",
   "unlock.unavailable": "This browser does not let the page store a key (private window, or site data turned off).",
   "unlock.unlock": "Unlock",
+  "unlock.overtaken": "Another tab changed the key in this browser. Reload the page to see which key is in use.",
   "unlock.wrong": "Wrong passphrase, or the file has been changed.",
   "unlock.ownCopy": "The key lives only in this browser. Keeping a copy of it, as the backup file or in a password manager, is up to you.",
   "keyscreen.seed": "Show the private key",

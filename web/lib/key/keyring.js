@@ -186,7 +186,10 @@ export function createKeyring({
       const at = nowIso(clock);
       // The key it takes the place of and those kept before stay, each under its own passphrase: a
       // node may obey only one of them, and importing a kept key must not cost the others.
-      const replaced = records.flatMap((r) => [...(r.replaced || []), { id: r.id, at, wrap: r.wraps.passphrase }])
+      // A key can be there twice after a finish that was stopped half-way. The first copy is the one used, so
+      // the record in use, listed first, goes first with its next key: a new passphrase reached only those.
+      const replaced = records.flatMap((r) => [...(r.replaced || []),
+        ...(r.next ? [{ id: r.next.id, at, wrap: r.next.wrap }] : []), { id: r.id, at, wrap: r.wraps.passphrase }])
         .filter((r) => r.id !== sealed.public_key);
       return {
         id: sealed.public_key, created: at, source,

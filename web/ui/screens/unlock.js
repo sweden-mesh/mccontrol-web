@@ -159,7 +159,8 @@ export function render(ctx) {
       busy(submit, true);
       err.textContent = '';
       try {
-        await ring.create(first.input.value, { replace: target.replace });
+        // No handle: stored, but another tab has put another key in its place already. The same below.
+        if (!await ring.create(first.input.value, { replace: target.replace })) { err.textContent = t('unlock.overtaken'); return; }
         finish();
       } catch (ex) {
         err.textContent = ex.message;
@@ -218,7 +219,7 @@ export function render(ctx) {
       }
       busy(submit, true);
       try {
-        await ring.importKey(text, pass, { replace: target.replace });
+        if (!await ring.importKey(text, pass, { replace: target.replace })) { err.textContent = t('unlock.overtaken'); return; }
         text = '';
         paste.value = '';
         finish(false);
@@ -247,10 +248,10 @@ export function render(ctx) {
       busy(submit, true);
       err.textContent = '';
       try {
-        await ring.unlock(pass.input.value);
+        if (!await ring.unlock(pass.input.value)) { err.textContent = t('unlock.overtaken'); return; }
         if (!keyStatus().locked) unlocked();   // else the onKeyStatus listener does, once the status arrives
-      } catch {
-        err.textContent = t('unlock.wrong');
+      } catch (ex) {
+        err.textContent = /passphrase is wrong/.test(ex.message) ? t('unlock.wrong') : ex.message;
         pass.input.select();
         pass.input.focus();
       } finally { busy(submit, false); }
@@ -262,7 +263,7 @@ export function render(ctx) {
         busy(fp, true);
         err.textContent = '';
         try {
-          await ring.unlockWithFingerprint();
+          if (!await ring.unlockWithFingerprint()) { err.textContent = t('unlock.overtaken'); return; }
           if (!keyStatus().locked) unlocked();
         } catch {
           err.textContent = t('unlock.fingerprintFailed');

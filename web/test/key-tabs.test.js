@@ -356,6 +356,42 @@ test('a finish left half done, both records stored: a key can be made or importe
   }
 });
 
+test('a finish left half done, then a new passphrase, then another key made: the newest copy of each key is the one used', async () => {
+  const seen = new Set();
+  for (let i = 0; seen.size < 2; i += 1) {
+    assert.ok(i < 60, 'both orders came up');
+    const idb = fakeIdb();
+    const ring = ringOn(idb);
+    const first = (await ring.create(PASS)).publicKeyHex;
+    const { next } = await started(ring);
+    const store = indexedDbStorage(idb);
+    const [old] = await store.list();
+    await ring.rekeyFinish();
+    const [fresh] = await store.list();
+    const order = old.id < fresh.id ? 'old first' : 'new first';
+    if (seen.has(order)) continue;
+    seen.add(order);
+    await store.remove(fresh.id);
+    for (const r of order === 'old first' ? [old, fresh] : [fresh, old]) await store.put(r);
+    const here = ringOn(idb);
+    await here.unlock(PASS);
+    await here.changePassphrase(PASS, NEW);
+    await here.create(THIRD, { replace: true });
+    const files = async (pass) => { for (const id of [first, next]) assert.ok((await here.replacedBackup(id, pass)).text, `${order}, ${pass}`); };
+    await files(NEW);
+    // through a finish, and one more change of the passphrase
+    await here.rekeyStart(THIRD);
+    await here.rekeyBackup(THIRD);
+    await here.rekeyFinish();
+    await files(NEW);
+    await here.changePassphrase(THIRD, NEW);
+    await here.changePassphrase(NEW, PASS);
+    await files(PASS);
+    await here.forgetReplaced(next);
+    assert.ok(!(await here.status()).replaced.some((r) => r.publicKeyHex === next), order);
+  }
+});
+
 test('a next key without a record of its own is never replaced outright, also with another record beside it', async () => {
   const idb = fakeIdb();
   const other = fakeIdb();

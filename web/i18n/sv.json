@@ -573,6 +573,7 @@
   "unlock.show": "Visa lösenfrasen",
   "unlock.unavailable": "Webbläsaren låter inte sidan spara en nyckel (privat fönster, eller webbplatsdata avstängd).",
   "unlock.unlock": "Lås upp",
+  "unlock.overtaken": "En annan flik har bytt nyckeln i den här webbläsaren. Ladda om sidan för att se vilken nyckel som används.",
   "unlock.wrong": "Fel lösenfras, eller så har filen ändrats.",
   "unlock.ownCopy": "Nyckeln finns bara i den här webbläsaren. Att spara en kopia av den, som säkerhetskopia eller i en lösenordshanterare, är ditt ansvar.",
   "keyscreen.seed": "Visa den privata nyckeln",

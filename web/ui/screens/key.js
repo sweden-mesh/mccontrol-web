@@ -195,7 +195,7 @@ export function render(ctx) {
           h('div', { class: 'row wrap' }, copyButton(t, () => seed.copy(), t('keyscreen.seedCopy')), hide),
           h('p', { class: 'hint-line' }, t('keyscreen.seedWhen')));
         hide.focus();
-      } catch { err.textContent = t('unlock.wrong'); } finally { busy(go, false); }
+      } catch (ex) { err.textContent = /passphrase is wrong/.test(ex.message) ? t('unlock.wrong') : ex.message; } finally { busy(go, false); }
     });
     return h('details', { class: 'block' }, h('summary', {}, t('keyscreen.seed')), form, slot);
   }

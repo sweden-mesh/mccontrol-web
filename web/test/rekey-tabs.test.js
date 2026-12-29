@@ -32,6 +32,9 @@ class El {
   get isConnected() { return this === document.body || Boolean(this.parent?.isConnected); }
   contains(el) { return el === this || this.kids.some((k) => k.contains(el)); }
   matches() { return false; }
+  querySelector() { return null; }
+  focus() {}
+  select() {}
   showModal() {}
   close(value) { this.returnValue = value; this.on.close(); }
   get words() { return this.tag === '#' ? this.text : this.kids.map((k) => k.words).join('|'); }
@@ -55,8 +58,13 @@ const { startKeySession } = await import('../ui/screens/key-session.js');
 const { groupedHex } = await import('../ui/screens/key-kit.js');
 const { rekeyBlock } = await import('../ui/screens/key-rekey.js');
 const { render: keyScreen } = await import('../ui/screens/key.js');
-const here = await startKeySession({ ...fast, credentials: null, storageManager: null });
+const { render: unlockScreen } = await import('../ui/screens/unlock.js');
+// A passkey that always gives the same bytes: enough for the fingerprint button.
+const passkey = { create: async () => ({ rawId: new Uint8Array(16).buffer }),
+  get: async () => ({ getClientExtensionResults: () => ({ prf: { results: { first: new Uint8Array(32).fill(7).buffer } } }) }) };
+const here = await startKeySession({ ...fast, credentials: passkey, storageManager: null });
 globalThis.Node = El;
+globalThis.location = { href: 'http://localhost/' };
 globalThis.document = { createElement: (tag) => new El(tag), createTextNode: text, addEventListener() {}, getElementById: () => null, head: new El('head'), body: new El('body'),
   activeElement: null, querySelector: () => null };
 
@@ -298,4 +306,86 @@ test('the key tab: a backup that another tab overtook gives no file and says why
     assert.match(says(), /another tab/);
     assert.deepEqual([saved.length, (await there.status()).backup], [0, null]);
   } finally { URL.createObjectURL = createObjectURL; }
+});
+
+// The unlock screen in the tab under test: `args` as in its address, `went` where it navigated to.
+function openUnlock(...args) {
+  const went = [];
+  const left = new AbortController();
+  const root = unlockScreen({ t: (k) => k, lang: 'en', signal: left.signal, announce() {}, notify() {}, route: 'unlock', args, navigate: (to) => went.push(to) });
+  document.body.append(root);
+  const [form] = root.all('form');
+  return { root, went, form, leave: () => { left.abort(); root.remove(); }, says: (f) => f.kids.at(-1).textContent };
+}
+const SUBMIT = { preventDefault() {} };
+
+test('the unlock screen: a key that another tab replaced at that moment is told, for all four ways in', async () => {
+  // The other tab makes a key ahead of the last look, when the passphrase was right, or the key is stored.
+  const overtake = (stored) => {
+    let ready = !stored;
+    let looks = 0;
+    ahead = async ({ store, mode }) => {
+      if (store !== 'keys') return;
+      if (mode === 'readwrite') { ready = true; return; }
+      if (!ready || (looks += 1) < 2) return;
+      ahead = null;
+      await there.create(PASS, { replace: true });
+    };
+  };
+  const told = async (s, f, what) => {
+    assert.equal(ahead, null, `${what}: the other tab did come in between`);
+    assert.equal(s.says(f), 'unlock.overtaken', what);
+    await quiet();
+    assert.deepEqual([s.went, here.handle()], [[], null], what);
+    s.leave();
+  };
+
+  await setup({ round: false });
+  await here.enableFingerprint(PASS);
+  here.lock();
+  await quiet();
+  let s = openUnlock();
+  s.form.all('input')[0].value = PASS;
+  overtake(false);
+  await s.form.on.submit(SUBMIT);
+  await told(s, s.form, 'unlock');
+
+  await setup({ round: false });
+  await here.enableFingerprint(PASS);
+  here.lock();
+  await quiet();
+  s = openUnlock();
+  overtake(false);
+  await s.form.button('unlock.fingerprint').on.click();
+  await told(s, s.form, 'fingerprint');
+
+  for (const [what, button] of [['make', 'unlock.make'], ['import', 'unlock.import']]) {
+    await setup({ round: false });
+    s = openUnlock('replace');
+    s.root.button(button).on.click();
+    const [form] = s.root.all('form');
+    const secret = form.all('input').filter((i) => i.attrs.type === 'password' && i.attrs.autocomplete === 'new-password');
+    for (const i of secret) i.value = PASS;
+    const [paste] = form.all('textarea');
+    if (paste) { paste.value = '5a'.repeat(32); paste.on.input(); }
+    overtake(true);
+    await form.on.submit(SUBMIT);
+    if (paste) assert.equal(paste.value, '5a'.repeat(32), 'the pasted key is still in its field');
+    await told(s, form, what);
+  }
+});
+
+test('unlocking and showing the private key: only a wrong passphrase is called that', async () => {
+  const { inUse } = await setup({ round: false });
+  const tab = keyScreen({ t: (k) => k, lang: 'en', signal: page.signal, announce() {}, notify() {}, route: 'key', args: [] });
+  document.body.append(tab);
+  const show = tab.all('details').find((d) => d.kids[0].words === 'keyscreen.seed').all('form')[0];
+  here.lock();
+  await quiet();
+  const s = openUnlock();
+  const says = async (form, pass) => { form.all('input')[0].value = pass; await form.on.submit(SUBMIT); return s.says(form); };
+  for (const form of [s.form, show]) assert.equal(await says(form, 'not the passphrase'), 'unlock.wrong');
+  await indexedDbStorage(idb).remove(inUse);
+  for (const form of [s.form, show]) assert.equal(await says(form, PASS), 'There is no key in this browser.');
+  s.leave();
 });
