@@ -34,7 +34,7 @@ const ok = (node, command, reply) => makeResult(node, 1, 0, command, reply, true
 function bench(answers = {}) {
   const b = { round: start({ inUse: IN_USE, next: NEXT, now: T0 }), now: T0, sent: [] };
   b.load = async () => b.round;
-  b.save = async (r) => { b.round = r; };
+  b.change = async (act) => { b.round = act(b.round); return b.round; };
   b.send = async (signer, command, device) => {
     const verb = command.split(' ')[0];
     b.sent.push([signer, command, device.name]);
@@ -44,7 +44,7 @@ function bench(answers = {}) {
     if (typeof a === 'string') return { result: ok(device.node, command, a), road: 'mqtt' };
     return { result: ok(device.node, command, verb === 'rekey' ? REKEY_OK : device.ver), road: 'mqtt' };
   };
-  b.rotate = (device, more = {}) => rotate({ load: b.load, save: b.save, rules, device, send: b.send, now: () => b.now, ...more });
+  b.rotate = (device, more = {}) => rotate({ load: b.load, change: b.change, rules, device, send: b.send, now: () => b.now, ...more });
   b.state = (device) => view(b.round, rules, device, b.now).state;
   b.sum = () => summary(b.round, rules, ALL, b.now);
   return b;
@@ -190,6 +190,17 @@ test('two tabs: what the other tab proved meanwhile is not written over, and a r
   b.send = async (...a) => { b.round = null; return send(...a); };
   await assert.rejects(b.rotate(SOLAR), (e) => e.code === 'notStarted');
   assert.equal(b.round, null);
+});
+
+test('two tabs: a node the other tab proved just before this one saves is still proved', async () => {
+  const b = bench();
+  const { change } = b;
+  b.change = async (act) => {
+    b.round = { ...b.round, nodes: { ...b.round.nodes, [RELAY.node]: { state: STATES.proved, at: b.now, note: null } } };
+    return change(act);
+  };
+  assert.equal((await b.rotate(SOLAR)).state, STATES.proved);
+  assert.deepEqual([b.state(RELAY), b.state(SOLAR)], [STATES.proved, STATES.proved]);
 });
 
 test('silent to both keys after the hour: still sent, never "on the key in use"', async () => {

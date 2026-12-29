@@ -196,6 +196,32 @@ test('the shared book: a newer change made here while the book is taken in is no
   assert.deepEqual(Object.keys(d.relayHears).sort(), [B, 'CCCCCCCC']);
   // nothing new in the book: nothing is counted as changed
   assert.equal(await bookTake(stores, { nodes: { [key('A')]: { added: now, removed: null, f } } }), 0);
+
+  // everything the book has is overtaken in the other tab just before the saving step: nothing was changed here
+  struck = false;
+  const only = { ver: ['v3', now + 60] };
+  const late = openStores({ ...db, async change(st, owner, id, act) {
+    if (st === 'devices' && id === A) {
+      struck = true;
+      const kept = await db.get(st, owner, id);
+      await db.put(st, { ...kept, ver: 'v4', bookAt: { ...kept.bookAt, ver: now + 90 } });
+    }
+    return db.change(st, owner, id, act);
+  } }, OWNER, { now: () => clock.now() });
+  assert.equal(await bookTake(late, { nodes: { [key('A')]: { added: now, removed: null, f: only } } }), 0);
+  assert.deepEqual([struck, (await plain.devices.get(A)).ver], [true, 'v4']);
+});
+
+test('the shared book: an older path from the book does not win over the one kept here', async () => {
+  const s = openStores(memoryDb(), OWNER, { now: () => T0 });
+  const now = Math.floor(T0 / 1000);
+  await s.devices.add({ node: key('A'), key: key('A'), region: '' });
+  await s.devices.update(A, { relayPaths: { [B]: { pathLen: 1, path: 'AB', at: new Date(T0).toISOString() } } });
+  const book = (t) => ({ nodes: { [key('A')]: { added: now, removed: null, f: { relayPaths: { [key('B')]: [{ len: 1, path: 'cd' }, t] } } } } });
+  assert.equal(await bookTake(s, book(now - 5)), 0);
+  assert.equal((await s.devices.get(A)).relayPaths[B].path, 'AB');
+  assert.equal(await bookTake(s, book(now + 5)), 1);
+  assert.equal((await s.devices.get(A)).relayPaths[B].path, 'CD');
 });
 
 test('results seen in two tabs: "mark all" never makes a seen one new again', () => {

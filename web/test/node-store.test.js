@@ -359,6 +359,35 @@ test('an announced node removed while Beacon is asked for a name stays removed, 
   assert.equal(await stores.devices.get(id), undefined);
 });
 
+test('what you or another tab changed while Beacon is asked for a name stays: the road, a newer announce, a name', async () => {
+  const id = NODE.slice(0, 8);
+  const theirs = { boot: 7, sequence: 9, batteryMv: 3555 };
+  const list = [{ node: NODE, key: NODE, region: '' }];
+  const a = await setup({ [mcc3.nodeTopic(NODE)]: X.entry }, list, { onName: (st) => st.devices.update(id, { meshOnly: false, name: 'cabin' }) });
+  const [seen] = await a.jobs.discoverAlive({ waitSecs: 0.4 });
+  const d = await a.stores.devices.get(id);
+  assert.deepEqual([d.meshOnly, d.name, d.heard.batteryMv, seen.knownAs], [false, 'cabin', 3987, 'cabin']);
+  const b = await setup({ [mcc3.nodeTopic(NODE)]: X.entry }, list, { onName: (st) => st.devices.update(id, { heard: theirs, ver: 'v9' }) });
+  const [found] = await b.jobs.discoverAlive({ waitSecs: 0.4 });
+  const e = await b.stores.devices.get(id);
+  assert.deepEqual([e.heard, e.ver, e.meshOnly], [theirs, 'v9', undefined], 'the older announce changes nothing');
+  assert.deepEqual(found.heard, theirs, 'and the list shows the newer one');
+});
+
+test('a list of Observers alone does not put back an announce another tab has replaced', async () => {
+  const id = NODE.slice(0, 8);
+  const retained = { [mcc3.nodeTopic(NODE)]: X.entry };
+  let act = null;
+  const { jobs, stores } = await setup(retained, [{ node: NODE, key: NODE, region: '', name: 'cabin' }], { onName: (st) => act?.(st) });
+  await jobs.discoverAlive({ waitSecs: 0.4 });
+  act = (st) => st.devices.update(id, { heard: { boot: 7, sequence: 9, batteryMv: 3555 } });
+  retained[mcc3.nodeTopic(NODE)] = entryOf(fromHex(X.signed), [...X.catchers, { key: 'D'.repeat(64), arrival: 1795000051, snr: 8, hops: 1, via: 2, list: 0 }]);
+  await jobs.discoverAlive({ waitSecs: 0.4 });
+  const d = await stores.devices.get(id);
+  assert.deepEqual([d.heard.sequence, d.heard.batteryMv], [9, 3555]);
+  assert.ok(d.catchers.some((c) => c.key === 'D'.repeat(64)), 'the new Observer is kept');
+});
+
 test('an announce whose name is refused, with the node removed before the second try, does not stop the search', async () => {
   const wrap = (st) => { let first = true; return { ...st, devices: { ...st.devices, updateListed: async (...a) => {
     if (!first) return st.devices.updateListed(...a);

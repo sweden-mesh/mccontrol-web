@@ -638,6 +638,21 @@ test('two tabs: what the other one found about the relays, or counted, stays whe
   assert.equal(d.relayMisses[R], 1);
 });
 
+test("an answer takes away the relay's last miss, and a route that failed in the other tab too counts both", async () => {
+  const db = memoryDb();
+  // The other tab sent along the same kept path and got no answer either.
+  const tab = otherTab(db, 'devices', T, (d) => (d.relayPaths[R] && !d.relayPaths[R].fails
+    ? { ...d, relayPaths: { [R]: { ...d.relayPaths[R], fails: 1 } } } : null));
+  tab.sleep();
+  const { jobs, stores, fakeRelay } = await setup({ db: tab.db, target: { relayMisses: { [R]: 1 }, relayPaths: { [R]: { pathLen: 1, path: 'AB', at: iso(5) } } } });
+  const send = () => jobs.send({ command: 'get name', nodes: [T], road: 'relay', relay: via('path') });
+  await send();
+  assert.deepEqual((await stores.devices.get(T)).relayMisses, {});
+  fakeRelay.targets = [];
+  tab.wake(); await send(); tab.sleep();
+  assert.equal((await stores.devices.get(T)).relayPaths[R], undefined, 'two silences in a row: the path is dropped');
+});
+
 test('two tabs: a neighbour list read here keeps what the other tab found', async () => {
   const db = memoryDb();
   const tab = otherTab(db, 'devices', T, (d, n) => ({ ...d, relayHears: { ...d.relayHears, [`h${n}`]: { hears: false } } }));

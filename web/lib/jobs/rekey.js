@@ -9,7 +9,7 @@
 //
 //   start({ inUse, next, now })          a round: { v, from, next, started, nodes: {} }; nothing is sent
 //   view(round, rules, device, now)      { state, why, left, expired, note } for one node
-//   rotate({ load, save, rules, device, send, now, proveOnly })   offer and prove on ONE node
+//   rotate({ load, change, rules, device, send, now, proveOnly })   offer and prove on ONE node
 //   summary(round, rules, devices, now)  { proved, pending, sent, cannot }
 //   finishRefusal(summary, leaveBehind)  why the round cannot finish ({ code, names }), or null
 //   abortRefusal(summary)                why it cannot be aborted, or null
@@ -139,7 +139,8 @@ export function apply(round, node, step, ok, now) {
 // Offer the next key to `device` with the key it has, then prove with the next key. One node, at
 // most two sends, each once. Resolves to { state, steps: [{ step, ok, outcome }], round }.
 // A node that cannot take it is refused before anything is signed.
-export async function rotate({ load, save, rules, device, send, now = () => Date.now(), proveOnly = false }) {
+// `change(act)` reads the kept round, gives it to `act`, saves what that returns and returns it, all in one step.
+export async function rotate({ load, change, rules, device, send, now = () => Date.now(), proveOnly = false }) {
   let round = await load();
   if (!round) throw new RekeyError('notStarted', {}, 'no key replacement is under way');
   const why = whyNot(rules, device);
@@ -149,11 +150,12 @@ export async function rotate({ load, save, rules, device, send, now = () => Date
   for (const step of stepsFor(was, proveOnly)) {
     const outcome = await send(step === 'offer' ? 'old' : 'new', step === 'offer' ? offerCommand(round.next) : PROOF_COMMAND, device);
     const ok = step === 'offer' ? offerAccepted(outcome?.result) : proofAccepted(outcome?.result);
-    // Read again: another tab may have moved another node while this one waited for its answer.
-    const latest = await load();
-    if (latest?.next !== round.next) throw new RekeyError('notStarted', {}, 'the key replacement ended in another tab');
-    round = apply(latest, device.node, step, ok, now());
-    await save(round);
+    // From the round kept now: another tab may have moved another node while this one waited for its answer.
+    const { next } = round;
+    round = await change((latest) => {
+      if (latest?.next !== next) throw new RekeyError('notStarted', {}, 'the key replacement ended in another tab');
+      return apply(latest, device.node, step, ok, now());
+    });
     steps.push({ step, ok, outcome });
     // A node that took the new key unseen is silent to the offer: only the proof can tell.
     if (!ok && !(step === 'offer' && was.state === STATES.sent)) break;

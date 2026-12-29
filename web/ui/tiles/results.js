@@ -37,6 +37,7 @@ function fill(ctx, svc, body) {
   const foot = h('p', { class: 'tile-foot' }, markAll, ' ', h('a', { href: '#history' }, ctx.t('tile.openHistory')));
   body.replaceChildren(bars, list, foot);
   let shownNew = [];
+  let shownScope = null;
   let scope = null;          // the node whose history is shown, or null: every node's
 
   const drawJobs = () => {
@@ -65,6 +66,7 @@ function fill(ctx, svc, body) {
     const fresh = events.filter((e) => !isSeen(e, seen));
     const old = events.filter((e) => isSeen(e, seen)).slice(0, Math.max(0, SHOWN - fresh.length));
     shownNew = fresh;
+    shownScope = scope;
     ctx.tile.setTitle(scope ? names[scope] || scope : ctx.t('tile.historyAll'));
     list.setAttribute('aria-label', scope ? ctx.t('tile.historyOf', { name: full[scope] }) : ctx.t('tile.historyAllNodes'));
     markAll.hidden = !fresh.length;
@@ -91,9 +93,11 @@ function fill(ctx, svc, body) {
 
   markAll.addEventListener('click', async () => {
     // Every node's: all up to the newest. One node's: only its own, the others stay new.
+    // Both as they were at the click: a node chosen or left while this is saved changes neither.
     const shown = shownNew;
-    await svc.stores.meta.change('resultsSeen', (seen) => (scope ? markSeen(seen, shown.map((e) => e.id)) : markAllSeen(shown, seen)));
-    ctx.announce(ctx.t(scope ? 'tile.nodeSeen' : 'tile.allSeen'));
+    const one = shownScope;
+    await svc.stores.meta.change('resultsSeen', (seen) => (one ? markSeen(seen, shown.map((e) => e.id)) : markAllSeen(shown, seen)));
+    ctx.announce(ctx.t(one ? 'tile.nodeSeen' : 'tile.allSeen'));
     dataChanged('seen');
   }, { signal: ctx.signal });
 

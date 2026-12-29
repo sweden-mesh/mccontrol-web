@@ -163,7 +163,8 @@ test('undo removes what was added and keeps it out of later runs until allowed',
 test('"Look now" ignores the cooldown but not the broker cap: two runs an hour per region', async () => {
   const { d, jobs, clock } = await setup({ JKG: [] });
   await d.run();
-  assert.equal((await d.run()).regions.length, 0);              // due: nothing, cooldown
+  const early = await d.run();                                  // due: nothing, cooldown
+  assert.deepEqual([early.regions, early.skipped], [[], []], 'not due yet is not a refusal to tell about');
   await d.run({ force: true });
   const third = await d.run({ force: true });
   assert.deepEqual(third.skipped, [{ region: 'JKG', reason: 'recent' }]);
@@ -182,8 +183,12 @@ test('at most eight regions an hour per key; the rest wait for the hour to pass'
   assert.equal(discovers(jobs).length, 8);
   assert.deepEqual(d.state().last.skipped.map((s) => s.reason), ['cap', 'cap']);
   assert.equal(d.state().nextRun, d.state().lastRun + HOUR);
+  // One of the eight is no ninth: asked for again it is searched, while the two others still wait.
+  const again = await d.run({ force: true });
+  assert.deepEqual([...again.regions].sort(), regions.slice(0, 8));
+  assert.deepEqual(again.skipped, [{ region: 'III', reason: 'cap' }, { region: 'JJJ', reason: 'cap' }]);
   await clock.advance(HOUR);
-  assert.deepEqual(discovers(jobs).slice(8, 10), ['III', 'JJJ']);
+  assert.deepEqual(discovers(jobs).slice(16, 18), ['III', 'JJJ']);
 });
 
 test('a broker failure in one region is reported and the others still run', async () => {

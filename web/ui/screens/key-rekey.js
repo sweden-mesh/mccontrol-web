@@ -64,19 +64,20 @@ export function rekeyBlock(ctx, { onRound = () => {} } = {}) {
 
   const loadRound = () => svc.stores.meta.get(META_ID);
   const saveRound = (round) => svc.stores.meta.set(META_ID, round);
+  const changeRound = (act) => svc.stores.meta.change(META_ID, act);
 
   // The round the keyring's next key belongs to; made again when the owner's data lost it.
   async function roundFor(status) {
-    let round = (await loadRound()) || null;
+    const round = (await loadRound()) || null;
     if (!status.rekey) {
       if (round) await saveRound(null);      // left over from a round that ended elsewhere
       return null;
     }
-    if (!round || round.next !== status.rekey.publicKeyHex.toUpperCase()) {
-      round = start({ inUse: status.publicKeyHex, next: status.rekey.publicKeyHex, now: Date.now() });
-      await saveRound(round);
-    }
-    return round;
+    const next = status.rekey.publicKeyHex.toUpperCase();
+    if (round?.next === next) return round;
+    // Another tab may have made it again meanwhile, and proved a node in it.
+    return changeRound((kept) => (kept?.next === next ? kept
+      : start({ inUse: status.publicKeyHex, next: status.rekey.publicKeyHex, now: Date.now() })));
   }
 
   async function draw() {
@@ -228,7 +229,7 @@ export function rekeyBlock(ctx, { onRound = () => {} } = {}) {
       changed();
       try {
         const fresh = (await svc.stores.devices.get(device.node)) || device;
-        const out = await rotate({ load: loadRound, save: saveRound, rules: svc.rules, device: fresh, proveOnly,
+        const out = await rotate({ load: loadRound, change: changeRound, rules: svc.rules, device: fresh, proveOnly,
           send: async (signer, command, d) => {
             const jobs = signer === 'new' ? svc.nextJobs : svc.jobs;
             const got = await jobs.send({ command, nodes: [d.node], ...(await roadFor(d)) });

@@ -877,8 +877,8 @@ export function createJobs({
         const catchers = catcherRows(e, all, names);
         if (e.again) {
           if (d && JSON.stringify(d.catchers || []) !== JSON.stringify(catchers)) {
-            const heard = d.heard ? { ...d.heard, ...pick(heardRecord(d.heard, { ...d, catchers }, all)) } : d.heard;
-            d = await stores.devices.updateListed(d.node, { catchers, heard });
+            d = await stores.devices.updateListed(d.node, (now) => ({
+              catchers, heard: now.heard ? { ...now.heard, ...pick(heardRecord(now.heard, { ...now, catchers }, all)) } : now.heard }));
           }
           if (!d) continue;
           entries.push({ node: key.slice(0, 8), key, name: cleanName(d.heard?.name), version: d.heard?.version || '', state: 'heard',
@@ -888,14 +888,22 @@ export function createJobs({
         let rec = heardRecord(e, { key, catchers }, all);
         if (d) {
           if (newer(e, d.heard)) {
-            const changes = { heard: rec, catchers };
-            if (!d.key) changes.key = key;
-            if (rec.version && !d.alive) changes.ver = rec.version.slice(0, 60);       // as an alive's version does
-            if (!d.name && rec.name) changes.name = rec.name.slice(0, 40);        // never over a name you gave
-            if (d.meshOnly !== true && d.meshOnly !== false && !d.alive) changes.meshOnly = true;   // it announced: no Wi-Fi
+            // Looked at again in the step that saves: Beacon was asked meanwhile, and you or another tab may have changed it.
+            const taken = (now) => {
+              if (!newer(e, now.heard)) return {};
+              const changes = { heard: rec, catchers };
+              if (!now.key) changes.key = key;
+              if (rec.version && !now.alive) changes.ver = rec.version.slice(0, 60);       // as an alive's version does
+              if (!now.name && rec.name) changes.name = rec.name.slice(0, 40);        // never over a name you gave
+              if (now.meshOnly !== true && now.meshOnly !== false && !now.alive) changes.meshOnly = true;   // it announced: no Wi-Fi
+              return changes;
+            };
             const { node } = d;
-            try { d = await stores.devices.updateListed(node, changes, { ownName: true }); } catch { d = await stores.devices.updateListed(node, { heard: rec, catchers }); }
+            try { d = await stores.devices.updateListed(node, taken, { ownName: true }); } catch {
+              d = await stores.devices.updateListed(node, (now) => (newer(e, now.heard) ? { heard: rec, catchers } : {}));
+            }
             if (!d) continue;                             // removed during the scan, as above
+            rec = d.heard;
           } else rec = d.heard;                          // stale: the store holds an older one than we have
         }
         entries.push({ node: key.slice(0, 8), key, name: cleanName(e.name), version: e.version || '', state: 'heard',

@@ -54,7 +54,7 @@ async function setup() {
   const go = async (name, more = {}) => {
     const n = by(name);
     const device = await stores.devices.get(n.node);
-    return rotate({ load: () => stores.meta.get(META_ID), save: (r) => stores.meta.set(META_ID, r), rules, device, now: () => clock.t, ...more,
+    return rotate({ load: () => stores.meta.get(META_ID), change: (act) => stores.meta.change(META_ID, act), rules, device, now: () => clock.t, ...more,
       send: async (signer, command, d) => {
         sent.push(`${signer} ${command.split(' ')[0]} ${d.name}`);
         const road = n.kind === 'mesh' ? { road: 'relay', relay: { node: by('Kvarnberget').node, route: 'neighbour' } } : {};
